@@ -1,0 +1,11 @@
+{
+  "name": "wallpaper-engine-local",
+  "interface": { "displayName": "Wallpaper Engine" },
+  "plugins": [{
+    "name": "codex-wallpaper",
+    "source": { "source": "local", "path": "./codex-wallpaper" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}
+
