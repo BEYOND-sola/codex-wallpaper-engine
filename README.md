@@ -18,6 +18,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.
 
 首次运行会在当前用户的本地应用数据目录编译伴侣程序。回到 Codex 后，点击右下角的三个点打开壁纸库。重复运行脚本只保留一个实例。
 
+## 银河启动动画
+
+要在启动 Codex 时观看开场，先启动 Wallpaper Engine，然后在解压目录运行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.ps1 -LaunchCodex
+```
+
+5,750 颗粒子从窗口边缘汇聚成银河，再收拢成 ChatGPT 标志。图标成形后，当前动态壁纸在约 1.15 秒内淡入。启动时，最后一幕会等待 Codex 主内容区就绪再交接。Codex 已经打开时，可在壁纸库中点击「预览开场」观看完整动画，通过「启动动画」开关控制下次启动是否播放。
+
+从旧版本升级时，先在原壁纸面板点击「退出插件」，再运行新版启动脚本。原有的壁纸勾选和浓度设置会继续使用。
+
 ## 安装为 Codex 插件
 
 在解压后的根目录运行以下命令，并保留该目录：
@@ -54,3 +66,4 @@ codex plugin marketplace remove wallpaper-engine-local
 ```
 
 本项目是独立的社区工具。
+

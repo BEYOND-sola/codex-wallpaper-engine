@@ -23,10 +23,15 @@ internal static class Native {
     internal delegate void WinEvent(IntPtr hook,uint evt,IntPtr hwnd,int obj,int child,uint thread,uint time);
     [DllImport("user32")] internal static extern IntPtr SetWinEventHook(uint min,uint max,IntPtr module,WinEvent callback,uint pid,uint thread,uint flags);
     [DllImport("user32")] internal static extern bool UnhookWinEvent(IntPtr hook);
-    internal static void Blend(IntPtr hwnd, int percent) {
+    [DllImport("user32")] static extern short GetAsyncKeyState(int key);
+    internal static bool EscapeDown() { return GetAsyncKeyState(0x1B)<0; }
+    internal static void MakeOverlay(IntPtr hwnd) {
         const int style = 0x80000 | 0x20 | 0x8000000 | 0x80; // layered, click-through, no activation, tool window
         int old = GetWindowLong(hwnd,-20);
         if ((old & style) != style) SetWindowLong(hwnd,-20,(old | style) & ~0x40000);
+    }
+    internal static void Blend(IntPtr hwnd,int percent) {
+        MakeOverlay(hwnd);
         SetLayeredWindowAttributes(hwnd,0,(byte)(percent * 255 / 100),2);
     }
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out Rect r);
@@ -39,6 +44,11 @@ internal static class Native {
                 bounds.IntersectsWith(Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom))) return false;
         }
         return true;
+    }
+    internal static bool NeedsPlacement(IntPtr window, Rectangle bounds) {
+        Rect r;
+        return !GetWindowRect(window,out r) || r.Left!=bounds.Left || r.Top!=bounds.Top ||
+            r.Right!=bounds.Right || r.Bottom!=bounds.Bottom;
     }
     internal static bool NeedsAlignment(IntPtr h, Rectangle bounds) {
         Rect r;
@@ -95,6 +105,9 @@ internal static class Native {
         } catch (Exception) { return false; }
     }
 }
+
+
+
 
 
 

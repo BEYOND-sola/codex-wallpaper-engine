@@ -16,7 +16,7 @@ internal sealed class Wallpaper {
 internal sealed class Settings {
     public List<string> Selected = new List<string>();
     public string Current;
-    public bool Enabled = true, Rotate = true;
+    public bool Enabled = true, Rotate = true, StartupAnimation = true;
     public int Opacity = 26;
 }
 
@@ -106,4 +106,5 @@ internal sealed class Library {
         if (picks.Count > 0) lists[name] = picks;
     }
 }
+
 

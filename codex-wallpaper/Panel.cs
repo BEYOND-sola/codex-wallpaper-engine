@@ -15,6 +15,12 @@ internal sealed class PanelWindow : Form {
     readonly ListView list = new ListView();
     readonly ImageList thumbs=new ImageList {ImageSize=new Size(64,40),ColorDepth=ColorDepth.Depth32Bit};
     readonly HashSet<string> queued=new HashSet<string>();
+    readonly CheckBox introEnabled=new SlideSwitch();
+    readonly Capsule introPreview=new Capsule();
+    readonly HashSet<long> seenLaunches=new HashSet<long>();
+    GalaxyIntro intro;
+    bool demoIntro;
+    long nextEngineCheck;
     Rectangle chatLocal;
     IntPtr measuredHost,hook;
     Native.WinEvent onMove;
@@ -95,6 +101,8 @@ internal sealed class PanelWindow : Form {
             settings.Selected=new List<string>(playlists[key]); settings.Current=settings.Selected.First();
             Changed(); Populate();
         });
+        Add(introEnabled,"启动动画");
+        SetButton(introPreview,"预览开场",delegate { SetPage(false); PlayIntro(true); });
         SetButton(refresh,"刷新壁纸库",delegate { LoadLibrary(false); });
         SetButton(quit,"退出插件",delegate { Close(); });
         SetButton(back,"返回聊天",delegate { SetPage(false); });
@@ -137,6 +145,9 @@ internal sealed class PanelWindow : Form {
         opacity.Value=Math.Min(65,Math.Max(8,settings.Opacity)); settings.Opacity=opacity.Value; syncing=false;
         motion.Tick+=delegate { AnimatePage(); };
         fadeTimer.Tick+=delegate { AdvanceFade(); };
+        introEnabled.Checked=settings.StartupAnimation;
+        introEnabled.CheckedChanged+=delegate { settings.StartupAnimation=introEnabled.Checked; Save(); };
+        if(host!=IntPtr.Zero) CheckLaunch();
         LoadLibrary(fresh); LayoutPanel();
         timer.Tick += delegate { try { UpdateLayer(); } catch(Exception ex) { failed=true; error=ex.Message; status.Text=error; } };
         timer.Start();
@@ -278,11 +289,12 @@ internal sealed class PanelWindow : Form {
         if(probing || clock.ElapsedMilliseconds<nextProbe) return;
         probing=true;
         IntPtr target=host;
+        var startup=demoIntro?null:intro;
         ThreadPool.QueueUserWorkItem(delegate {
-            Rectangle local=Rectangle.Empty; bool moved=false;
+            Rectangle local=Rectangle.Empty; bool moved=false,ready=false;
             try {
                 var before=Native.ClientBounds(target);
-                var r=Conversation.Find(target);
+                var r=Conversation.Find(target,startup!=null,out ready);
                 moved=before!=Native.ClientBounds(target);
                 if(!r.IsEmpty && !moved) {
                     r.Intersect(before); if(!r.IsEmpty) {r.Offset(-before.X,-before.Y); local=r;}
@@ -290,7 +302,9 @@ internal sealed class PanelWindow : Form {
             } catch(Exception) {}
             if(IsDisposed || !IsHandleCreated) return;
             try { BeginInvoke((Action)delegate {
-                probing=false; nextProbe=clock.ElapsedMilliseconds+(expanded?650:1500);
+                probing=false; nextProbe=clock.ElapsedMilliseconds+(startup!=null?0:expanded?650:1500);
+                if(startup!=null && startup==intro && startup.Host==target && target==host)
+                    startup.ReportContent(!moved && local.Width>0 && local.Height>0 && ready);
                 if(moved || target!=host || local.Width<=0 || local.Height<=0 || chatLocal==local) return;
                 chatLocal=local; LayoutPanel();
             }); } catch(InvalidOperationException) {}
@@ -317,6 +331,7 @@ internal sealed class PanelWindow : Form {
         playlistLabel.SetBounds(x,y,right,24); y+=28;
         imports.SetBounds(x,y+2,right-76,28); import.SetBounds(x+right-68,y,68,30); y+=46;
         refresh.SetBounds(x,y,108,31); quit.SetBounds(x+116,y,90,31); y+=45;
+        introEnabled.SetBounds(x,y,126,30); introPreview.SetBounds(x+138,y,100,31); y+=39;
         status.SetBounds(x,y,right,57);
         body.AutoScrollMinSize=new Size(0,y+70);
         body.ResumeLayout(true);
@@ -492,11 +507,15 @@ internal sealed class PanelWindow : Form {
     }
     void StackPlayback() {
         IntPtr anchor=host;
+        if(intro!=null) {
+            Native.StackAbove(Handle,host); Native.StackAbove(intro.BackingHandle,Handle);
+            anchor=intro.BackingHandle;
+        }
         if(wasVisible && layer!=IntPtr.Zero) { Native.StackAbove(layer,anchor); anchor=layer; }
         if(incoming!=IntPtr.Zero && Native.IsWindowVisible(incoming)) {
             Native.StackAbove(incoming,anchor); anchor=incoming;
         }
-        Native.StackAbove(Handle,anchor);
+        Native.StackAbove(intro==null?Handle:intro.WindowHandle,anchor);
     }
     void AdvanceFade() {
         if(pendingName==null) return;
@@ -544,10 +563,30 @@ internal sealed class PanelWindow : Form {
         fadeTimer.Stop(); wasVisible=true; lastAlpha=settings.Opacity;
         ClosePlayback(oldName,old);
     }
+    void CheckLaunch() {
+        int pid; Native.GetWindowThreadProcessId(host,out pid);
+        try {
+            using(var process=Process.GetProcessById(pid)) {
+                var started=process.StartTime.ToUniversalTime();
+                if(seenLaunches.Add(started.Ticks) && (DateTime.UtcNow-started).TotalSeconds<45 &&
+                    settings.StartupAnimation && SystemInformation.IsMenuAnimationEnabled) PlayIntro(false);
+            }
+        } catch(ArgumentException) {} catch(InvalidOperationException) {} catch(System.ComponentModel.Win32Exception) {}
+    }
+    void PlayIntro(bool previewMode) {
+        if(!Native.IsDisplayed(host)) return;
+        if(intro!=null) intro.Close();
+        demoIntro=previewMode;
+        try {
+            intro=new GalaxyIntro(host,previewMode,()=>settings.Enabled && (wasVisible || incoming!=IntPtr.Zero));
+            intro.Closed+=delegate { intro=null; demoIntro=false; };
+            nextProbe=0;
+        } catch(Exception ex) { error="开场动画未能播放 · "+ex.GetBaseException().Message; }
+    }
     void UpdateLayer() {
         IntPtr focus=Native.GetForegroundWindow();
         if(focus!=lastFocus) {
-            if(focus!=Handle && focus!=layer && Native.IsCodex(focus)) host=focus;
+            if(focus!=Handle && focus!=layer && Native.IsCodex(focus)) {host=focus; CheckLaunch();}
             if (focus==Handle && host==IntPtr.Zero) {
                 foreach(var name in new[]{"ChatGPT","Codex"}) foreach(var process in Process.GetProcessesByName(name)) {
                     using(process) {
@@ -570,6 +609,9 @@ internal sealed class PanelWindow : Form {
         var bounds=Native.ClientBounds(host);
         if(bounds.Width<40 || bounds.Height<40) return;
         ProbeChat();
+        if(library.Engine==null && clock.ElapsedMilliseconds>=nextEngineCheck) {
+            nextEngineCheck=clock.ElapsedMilliseconds+5000; LoadLibrary(!System.IO.File.Exists(settingsFile));
+        }
         if(!expanded && !decoding && preview.Image==null) {
             var initial=library.Items.Find(i=>i.Path==settings.Current);
             if(initial!=null && initial.Preview!=null && (previewPath!=initial.Preview || !primed)) {primed=true; RequestPreview(initial.Preview);}
@@ -598,6 +640,7 @@ internal sealed class PanelWindow : Form {
             Environment.NewLine+(current==null?"勾选壁纸即可开始":current.Title);
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
+        if(intro!=null) intro.Close();
         timer.Stop(); if(hook!=IntPtr.Zero) Native.UnhookWinEvent(hook); StopLayer(); fadeTimer.Dispose(); motion.Dispose(); ClearImages(); base.OnFormClosed(e); Application.ExitThread();
     }
     [STAThread] public static void Main() {
@@ -610,6 +653,9 @@ internal sealed class PanelWindow : Form {
         }
     }
 }
+
+
+
 
 
 
