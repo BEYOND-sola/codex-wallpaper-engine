@@ -10,7 +10,9 @@ using System.Xml.Linq;
 
 internal sealed class GalaxyIntro : Window {
     static readonly Lazy<GalaxyArt> Art = new Lazy<GalaxyArt>(() => new GalaxyArt());
-    readonly IntPtr host;
+    IntPtr host;
+    readonly System.Drawing.Rectangle initialBounds;
+    internal static void WarmUp() { var art=Art.Value; }
     readonly GalaxyScene scene;
     readonly bool preview;
     readonly Window backing;
@@ -20,29 +22,42 @@ internal sealed class GalaxyIntro : Window {
     readonly Stopwatch elapsed = Stopwatch.StartNew();
     double readyAt = -1;
     bool previousReady;
+    double liveAt=-1;
+    readonly bool expectWallpaper;
     internal IntPtr Host { get { return host; } }
     bool closed;
     internal IntPtr WindowHandle {get; private set;}
 
-    internal GalaxyIntro(IntPtr target,bool demonstration,Func<bool> playbackVisible) {
+    internal GalaxyIntro(IntPtr target,bool demonstration,Func<bool> playbackVisible,System.Drawing.Rectangle initialBounds=default(System.Drawing.Rectangle),string poster=null,double strength=0,bool expectWallpaper=false) {
+        this.initialBounds=initialBounds;
+        this.expectWallpaper=expectWallpaper;
         host=target; preview=demonstration; this.playbackVisible=playbackVisible;
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize;
         ShowActivated=false; ShowInTaskbar=false; Focusable=false;
         AllowsTransparency=true; Background=Brushes.Transparent;
         scene=new GalaxyScene(Art.Value); Content=scene;
-        var native=new WindowInteropHelper(this); native.Owner=host;
+        if(poster!=null) scene.LoadPoster(poster,strength);
+        var native=new WindowInteropHelper(this); if(host!=IntPtr.Zero) native.Owner=host;
         WindowHandle=native.EnsureHandle(); Native.MakeOverlay(WindowHandle);
         // Keep chat text behind a dark backing. The existing player stays between
         // this backing and the particle window, with its current time and opacity.
         backing=new Window {WindowStyle=WindowStyle.None, ResizeMode=ResizeMode.NoResize,
             Background=GalaxyScene.Sky, ShowActivated=false, ShowInTaskbar=false, Focusable=false};
-        var underlay=new WindowInteropHelper(backing);underlay.Owner=host;
+        var underlay=new WindowInteropHelper(backing);if(host!=IntPtr.Zero) underlay.Owner=host;
         BackingHandle=underlay.EnsureHandle(); Native.Blend(BackingHandle,100);
         Align(); Closed+=delegate { closed=true; CompositionTarget.Rendering-=Frame; backing.Close(); };
+        if(host==IntPtr.Zero) { backing.Topmost=true; Topmost=true; }
         backing.Show(); Show(); Align(); elapsed.Restart(); CompositionTarget.Rendering+=Frame;
     }
+    internal void Attach(IntPtr target) {
+        host=target;
+        new WindowInteropHelper(backing).Owner=host;
+        new WindowInteropHelper(this).Owner=host;
+        Align(); backing.Topmost=false; Topmost=false;
+        Native.StackAbove(BackingHandle,host); Native.StackAbove(WindowHandle,BackingHandle);
+    }
     void Align() {
-        var r=Native.ClientBounds(host);
+        var r=host==IntPtr.Zero ? initialBounds : Native.ClientBounds(host);
         if(Native.NeedsPlacement(BackingHandle,r))
             Native.SetWindowPos(BackingHandle,IntPtr.Zero,r.X,r.Y,r.Width,r.Height,0x14);
         if(Native.NeedsPlacement(WindowHandle,r))
@@ -57,21 +72,25 @@ internal sealed class GalaxyIntro : Window {
     }
     void Frame(object sender,EventArgs args) {
         if(closed) return;
-        if(!Native.IsDisplayed(host)) { Close(); return; }
+        if(host==IntPtr.Zero ? elapsed.Elapsed.TotalSeconds>30 : !Native.IsDisplayed(host)) { Close(); return; }
         Align();
         double t=elapsed.Elapsed.TotalSeconds;
         double sceneTime=t,fade=0;
         if(Native.GetForegroundWindow()==host && Native.EscapeDown()) { Close(); return; }
+        const double formed=2.66+.95;
+        if(playbackVisible()) { if(liveAt<0) liveAt=t; } else liveAt=-1;
+        scene.LiveMix=liveAt<0?0:GalaxyScene.Ease((t-liveAt)/.45);
+        scene.WallpaperReveal=GalaxyScene.Ease((t-formed)/1.15);
         if(preview) fade=GalaxyScene.Ease((t-5.25)/.35);
         else if(readyAt>=0) {
-            double p=Math.Min(1,(t-readyAt)/.16);
-            sceneTime=t+Math.Max(0,5-readyAt)*GalaxyScene.Ease(p);
-            fade=GalaxyScene.Ease(p);
+            double handoff=Math.Max(readyAt,formed+1.15);
+            if(expectWallpaper) handoff=Math.Max(handoff,liveAt>=0?liveAt+.45:readyAt+6);
+            fade=GalaxyScene.Ease((t-handoff)/.32);
         }
         // During a slow launch the final tableau keeps moving at full opacity.
         if(fade>=1) { Close(); return; }
         scene.Time=sceneTime;
-        scene.WallpaperReveal=playbackVisible()?GalaxyScene.Ease((sceneTime-3.6)/1.15):0;
+
         scene.Opacity=1-fade; scene.InvalidateVisual();
         int alpha=(int)Math.Round(100*(1-fade));
         if(alpha!=backingAlpha) { Native.Blend(BackingHandle,alpha); backingAlpha=alpha; }
@@ -80,7 +99,7 @@ internal sealed class GalaxyIntro : Window {
 
 internal sealed class GalaxyArt {
     internal struct Star {
-        internal double Edge,ArmX,ArmY,Dust,Seed,Size;
+        internal double Edge,ArmX,ArmY,Dust,Seed,Size,TwinkleSin,TwinkleCos;
         internal Point Knot;
         internal Color Ink;
     }
@@ -137,8 +156,9 @@ internal sealed class GalaxyArt {
             do {p=new Point(rng.NextDouble()*192,rng.NextDouble()*192);}
             while((uint)pixels[(int)p.Y*192+(int)p.X]<0x80000000u);
             double r=Math.Sqrt(rng.NextDouble()),angle=(i%4)*Math.PI/2+5.7*r+(rng.NextDouble()-.5)*.65;
-            Stars[i]=new Star {Edge=rng.NextDouble(),ArmX=r*Math.Cos(angle),ArmY=r*Math.Sin(angle),
-                Dust=rng.NextDouble()-.5,Seed=rng.NextDouble(),Size=.55+1.15*Math.Pow(rng.NextDouble(),3),
+            double edge=rng.NextDouble(),dust=rng.NextDouble()-.5,seed=rng.NextDouble();
+            Stars[i]=new Star {Edge=edge,ArmX=r*Math.Cos(angle),ArmY=r*Math.Sin(angle),
+                Dust=dust,Seed=seed,TwinkleSin=Math.Sin(seed*33),TwinkleCos=Math.Cos(seed*33),Size=.55+1.15*Math.Pow(rng.NextDouble(),3),
                 Ink=palette[rng.Next(palette.Length)],Knot=new Point(p.X/192-.5,p.Y/192-.5)};
         }
     }
@@ -148,7 +168,22 @@ internal sealed class GalaxyScene : FrameworkElement {
     readonly GalaxyArt art;
     int[] pixels;
     WriteableBitmap starMap;
-    internal double Time,WallpaperReveal;
+    internal double Time,WallpaperReveal,LiveMix;
+    ImageBrush posterBrush;
+    internal void LoadPoster(string path,double strength) {
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                var image=new BitmapImage();
+                using(var stream=System.IO.File.OpenRead(path)) {
+                    image.BeginInit(); image.CacheOption=BitmapCacheOption.OnLoad;
+                    image.DecodePixelWidth=960; image.StreamSource=stream; image.EndInit(); image.Freeze();
+                }
+                var brush=new ImageBrush(image){Stretch=Stretch.UniformToFill,Opacity=strength};
+                brush.Freeze(); Dispatcher.BeginInvoke((Action)delegate { posterBrush=brush; });
+            } catch(System.IO.IOException) {} catch(NotSupportedException) {} catch(FormatException) {}
+              catch(UnauthorizedAccessException) {} catch(System.Runtime.InteropServices.COMException) {}
+        });
+    }
     void PrepareMap(int width,int height) {
         if(starMap==null || starMap.PixelWidth!=width || starMap.PixelHeight!=height) {
             starMap=new WriteableBitmap(width,height,96,96,PixelFormats.Pbgra32,null);
@@ -176,16 +211,20 @@ internal sealed class GalaxyScene : FrameworkElement {
         double morph=Ease((t-2.66)/.95),separate=Ease((t-3.65)/.86);
         double spin=.31*t+4.7*charge,twist=.105*Math.Max(0,t-2.65);
         double ct=Math.Cos(twist),st=Math.Sin(twist),gap=logo*1.56;
-        d.PushOpacity(1-WallpaperReveal);
-        d.DrawRectangle(Sky,null,new Rect(0,0,w,h));d.Pop();
+        d.PushOpacity(1-WallpaperReveal*LiveMix);
+        d.DrawRectangle(Sky,null,new Rect(0,0,w,h));
+        if(posterBrush!=null && WallpaperReveal>0) {
+            d.PushOpacity(WallpaperReveal); d.DrawRectangle(posterBrush,null,new Rect(0,0,w,h)); d.Pop();
+        }
+        d.Pop();
         // A tilted, four-arm disk compresses into a single luminous core.
         double flash=Ease((t-2.39)/.34)*(1-Ease((t-2.76)/.73));
         double halo=s*(.15*Mix(diskScale,1,charge)+.18*flash);
         d.PushOpacity(.25*(1-morph)+.74*flash);d.DrawEllipse(art.Glow,null,new Point(cx,cy),halo,halo*.73);d.Pop();
-        double resolution=Math.Min(1,1600/Math.Max(w,h));
+        double resolution=Math.Min(1,1024/Math.Max(w,h));
         int width=Math.Max(1,(int)Math.Ceiling(w*resolution)),height=Math.Max(1,(int)Math.Ceiling(h*resolution));
         PrepareMap(width,height);
-        double cs=Math.Cos(spin),ss=Math.Sin(spin);
+        double cs=Math.Cos(spin),ss=Math.Sin(spin),twSin=Math.Sin(t*2),twCos=Math.Cos(t*2);
         foreach(var star in art.Stars) {
             double perimeter=star.Edge*2*(w+h);
             double x=perimeter<w?perimeter:perimeter<w+h?w:perimeter<2*w+h?2*w+h-perimeter:0;
@@ -196,7 +235,7 @@ internal sealed class GalaxyScene : FrameworkElement {
             x=Mix(x,cx+dx,gather);y=Mix(y,cy+dy,gather);
             double lx=logo*(ct*star.Knot.X-st*star.Knot.Y),ly=logo*(st*star.Knot.X+ct*star.Knot.Y);
             x=Mix(x,cx+lx-gap*separate,morph);y=Mix(y,cy+ly,morph);
-            double radius=star.Size*(.85+.22*Math.Sin(star.Seed*33+t*2))*(1+.45*flash);
+            double radius=star.Size*(.85+.22*(star.TwinkleSin*twCos+star.TwinkleCos*twSin))*(1+.45*flash);
             double px=x*resolution,py=y*resolution;int ix=(int)Math.Floor(px),iy=(int)Math.Floor(py);
             if(ix<1 || iy<1 || ix>=width-2 || iy>=height-2)continue;
             double fx=px-ix,fy=py-iy;

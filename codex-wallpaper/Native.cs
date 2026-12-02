@@ -30,6 +30,11 @@ internal static class Native {
         int old = GetWindowLong(hwnd,-20);
         if ((old & style) != style) SetWindowLong(hwnd,-20,(old | style) & ~0x40000);
     }
+    [DllImport("user32")] static extern bool GetLayeredWindowAttributes(IntPtr hwnd,out uint key,out byte alpha,out uint flags);
+    internal static bool HasOpacity(IntPtr hwnd,int percent) {
+        uint key,flags; byte alpha;
+        return GetLayeredWindowAttributes(hwnd,out key,out alpha,out flags) && (flags&2)!=0 && alpha==percent*255/100;
+    }
     internal static void Blend(IntPtr hwnd,int percent) {
         MakeOverlay(hwnd);
         SetLayeredWindowAttributes(hwnd,0,(byte)(percent * 255 / 100),2);
@@ -87,10 +92,35 @@ internal static class Native {
         if((style & 0xc40000)!=0) SetWindowLong(h,-16,style & ~0xc40000);
         SetWindowPos(h,IntPtr.Zero,b.X,b.Y,b.Width,b.Height,0x74);
     }
+    [DllImport("user32", CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string name);
+    internal static bool AlignRenderer(IntPtr playback,bool requireScene) {
+        var surface=FindWindowEx(playback,IntPtr.Zero,"WPEDesktopDX11Window",null);
+        if(surface==IntPtr.Zero) return !requireScene;
+        // WE may create or reposition its DX11 child after the staged pop-out has moved.
+        var client=ClientBounds(playback);
+        if(client.Width<=0 || client.Height<=0) return false;
+        if(NeedsPlacement(surface,client) || !IsWindowVisible(surface)) {
+            // Child positions are in parent-client coordinates. Queue the repair on WE's UI thread.
+            SetWindowPos(surface,IntPtr.Zero,0,0,client.Width,client.Height,0x4054);
+            return false;
+        }
+        return true;
+    }
     internal static Rectangle ClientBounds(IntPtr hwnd) {
         Rect r; Point p = Point.Empty;
         if (!GetClientRect(hwnd,out r) || !ClientToScreen(hwnd,ref p)) return Rectangle.Empty;
         return new Rectangle(p.X,p.Y,r.Right,r.Bottom);
+    }
+    delegate bool EnumWindow(IntPtr hwnd,IntPtr data);
+    [DllImport("user32")] static extern bool EnumWindows(EnumWindow callback,IntPtr data);
+    internal static IntPtr FindCodexWindow() {
+        IntPtr found=IntPtr.Zero;
+        EnumWindows(delegate(IntPtr hwnd,IntPtr data) {
+            if(IsWindowVisible(hwnd) && (IsIconic(hwnd) || ClientBounds(hwnd).Width>=320) && IsCodex(hwnd)) found=hwnd;
+            return found==IntPtr.Zero;
+        },IntPtr.Zero);
+        return found;
     }
     internal static bool IsCodex(IntPtr h) {
         // The transparent voice/notification tool window shares the desktop process.

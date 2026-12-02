@@ -18,6 +18,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.
 
 首次运行会在当前用户的本地应用数据目录编译伴侣程序。回到 Codex 后，点击右下角的三个点打开壁纸库。重复运行脚本只保留一个实例。
 
+要创建桌面入口 **Codex-Wallpaper**，在同一目录运行以下命令。以后双击该入口即可先显示银河动画，再打开 Codex。保留解压目录供快捷方式调用。
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.ps1 -InstallShortcut
+~~~
+
 ## 银河启动动画
 
 要在启动 Codex 时观看开场，先启动 Wallpaper Engine，然后在解压目录运行：

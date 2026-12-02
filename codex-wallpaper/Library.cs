@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 internal sealed class Wallpaper {
-    public string Path, Title, Preview;
+    public string Path, Title, Preview, Type;
     public override string ToString() { return Title; }
 }
 
@@ -17,6 +17,7 @@ internal sealed class Settings {
     public List<string> Selected = new List<string>();
     public string Current;
     public bool Enabled = true, Rotate = true, StartupAnimation = true;
+    public int[] WindowBounds;
     public int Opacity = 26;
 }
 
@@ -69,7 +70,7 @@ internal sealed class Library {
                     if (type != null && !new[]{"scene","video","web"}.Contains(type, Paths)) continue;
                     string thumbnail = Get(meta,"preview") as string;
                     string preview = String.IsNullOrWhiteSpace(thumbnail) ? null : Path.Combine(dir,Path.GetFileName(thumbnail));
-                    found[project] = new Wallpaper { Path = project, Preview = preview, Title = Get(meta,"title") as string ?? Path.GetFileName(dir) };
+                    found[project] = new Wallpaper { Path = project, Type = type, Preview = preview, Title = Get(meta,"title") as string ?? Path.GetFileName(dir) };
                 } catch (ArgumentException) {} catch (IOException) {} catch (InvalidOperationException) {}
             }
         }

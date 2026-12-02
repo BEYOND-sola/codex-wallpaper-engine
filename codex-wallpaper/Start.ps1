@@ -1,4 +1,4 @@
-﻿param([switch]$LaunchCodex)
+﻿param([switch]$LaunchCodex,[switch]$InstallShortcut)
 $ErrorActionPreference = 'Stop'
 $cacheDir = Join-Path $env:LOCALAPPDATA 'CodexWallpaper'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
@@ -19,9 +19,27 @@ if (!(Test-Path -LiteralPath $exe)) {
         if (Test-Path -LiteralPath $tempExe) { Remove-Item -LiteralPath $tempExe }
     }
 }
+if ($InstallShortcut) {
+    $shell=New-Object -ComObject WScript.Shell
+    $link=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Codex-Wallpaper.lnk'))
+    $link.TargetPath=$exe
+    $link.Arguments='--launch "'+$PSCommandPath+'"'
+    $link.WindowStyle=7
+    $appIcon=Get-Process ChatGPT -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+    if ($appIcon -and $appIcon.Path) { $link.IconLocation=$appIcon.Path+',0' }
+    $link.Save()
+}
 Start-Process -FilePath $exe -WindowStyle Hidden
 if ($LaunchCodex) {
     $app = Get-StartApps | Where-Object AppID -Like 'OpenAI.Codex_*!App' | Select-Object -First 1
     if (!$app) { throw '未找到 Codex 桌面应用。' }
+    $request=[Threading.EventWaitHandle]::new($false,'AutoReset','Local\CodexWallpaperPrepare')
+    $ready=[Threading.EventWaitHandle]::new($false,'AutoReset','Local\CodexWallpaperRendered')
+    try {
+        [void]$ready.Reset()
+        [void]$request.Set()
+        # Fall back to normal activation if the companion cannot render.
+        [void]$ready.WaitOne(8000)
+    } finally { $ready.Dispose(); $request.Dispose() }
     Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\" + $app.AppID) -WindowStyle Hidden
 }
