@@ -3,16 +3,26 @@ $ErrorActionPreference = 'Stop'
 $cacheDir = Join-Path $env:LOCALAPPDATA 'CodexWallpaper'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | Sort-Object Name
-$icons = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter '*.svg' | Sort-Object Name
-$inputs = @($sources) + @($icons)
-$hashes = (($inputs | Get-FileHash -Algorithm SHA256) | ForEach-Object { $_.Hash.Substring(0,8) }) -join ''
-$exe = Join-Path $cacheDir ("CodexWallpaper-" + $hashes + ".exe")
+$assets = Join-Path $PSScriptRoot 'assets'
+$icons = @(Get-ChildItem -LiteralPath (Join-Path $assets 'intro') -Recurse -File | Sort-Object FullName)
+# Keep the compiled filename bounded as more resources are embedded.
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $manifest = foreach ($file in (@($sources) + $icons)) {
+        $stream = $file.OpenRead()
+        try { $file.FullName.Substring($PSScriptRoot.Length) + '=' + [BitConverter]::ToString($sha.ComputeHash($stream)) }
+        finally { $stream.Dispose() }
+    }
+    $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($manifest -join "|")))).Replace('-','')
+} finally { $sha.Dispose() }
+$exe = Join-Path $cacheDir ("CodexWallpaper-" + $hash + ".exe")
 if (!(Test-Path -LiteralPath $exe)) {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     $tempExe = Join-Path $cacheDir ("build-" + [guid]::NewGuid() + ".exe")
     try {
-        $resources = @($icons | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
-        & $compiler @resources /nologo /target:winexe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
+        $resources = @($icons | ForEach-Object { $name = $_.FullName.Substring($assets.Length+1).Replace('\','.')
+            "/resource:$($_.FullName),$name" })
+        & $compiler @resources /nologo /target:winexe /unsafe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
         if ($LASTEXITCODE) { throw "Compilation failed ($LASTEXITCODE)" }
         if (!(Test-Path -LiteralPath $exe)) { Move-Item -LiteralPath $tempExe -Destination $exe }
     } finally {

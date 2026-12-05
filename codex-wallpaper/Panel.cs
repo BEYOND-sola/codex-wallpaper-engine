@@ -35,7 +35,7 @@ internal sealed class PanelWindow : Form {
     readonly TextBox filter = new TextBox();
     readonly CheckBox enabled = new SlideSwitch(), rotate = new SlideSwitch();
     readonly TrackBar opacity = new TrackBar();
-    readonly Label status = new Label();
+    readonly Label status = new Label(), displayProfile = new Label();
     readonly ComboBox imports = new ComboBox();
     readonly Capsule toggle = new Capsule {Dots=true};
     readonly Panel searchBox=new Panel();
@@ -112,13 +112,14 @@ internal sealed class PanelWindow : Form {
         SetButton(refresh,"刷新壁纸库",delegate { LoadLibrary(false); });
         SetButton(quit,"退出插件",delegate { Close(); });
         SetButton(back,"返回聊天",delegate { SetPage(false); });
+        Add(displayProfile,"");
         Add(status,""); status.ForeColor=Color.FromArgb(160,184,191); status.Padding=new Padding(8,4,0,0);
         body.BackColor=BackColor=Skin.Paper; ForeColor=Skin.Ink;
         foreach(Control c in body.Controls) { c.ForeColor=Skin.Ink; c.BackColor=Skin.Paper; }
         list.BackColor=Skin.Mist; list.OwnerDraw=true;
         list.DrawColumnHeader+=delegate(object sender,DrawListViewColumnHeaderEventArgs e){ e.DrawDefault=true; };
         list.DrawSubItem+=DrawWallpaperRow;
-        searchLabel.ForeColor=playlistLabel.ForeColor=status.ForeColor=strengthLabel.ForeColor=Skin.Muted;
+        displayProfile.ForeColor=searchLabel.ForeColor=playlistLabel.ForeColor=status.ForeColor=strengthLabel.ForeColor=Skin.Muted;
         preview.BackColor=Color.FromArgb(214,225,215);
         searchBox.BackColor=Skin.Mist; body.Controls.Add(searchBox); searchBox.Controls.Add(filter);
         filter.BorderStyle=BorderStyle.None; filter.BackColor=Skin.Mist;
@@ -344,6 +345,7 @@ internal sealed class PanelWindow : Form {
         imports.SetBounds(x,y+2,right-76,28); import.SetBounds(x+right-68,y,68,30); y+=46;
         refresh.SetBounds(x,y,108,31); quit.SetBounds(x+116,y,90,31); y+=45;
         introEnabled.SetBounds(x,y,126,30); introPreview.SetBounds(x+138,y,100,31); y+=39;
+        displayProfile.SetBounds(x,y,right,27); y+=30;
         status.SetBounds(x,y,right,57);
         body.AutoScrollMinSize=new Size(0,y+70);
         body.ResumeLayout(true);
@@ -645,7 +647,7 @@ internal sealed class PanelWindow : Form {
             nextLaunchProbe=clock.ElapsedMilliseconds+1000;
             intro=CreateIntro(IntPtr.Zero,false,LaunchBounds());
             intro.ContentRendered+=delegate { launchReady.Set(); };
-            intro.Closed+=delegate { intro=null; };
+            intro.FormClosed+=delegate { intro=null; launchReady.Set(); };
         } catch { launchReady.Set(); throw; }
     }
     void PlayIntro(bool previewMode) {
@@ -654,7 +656,7 @@ internal sealed class PanelWindow : Form {
         demoIntro=previewMode;
         try {
             intro=CreateIntro(host,previewMode,Rectangle.Empty);
-            intro.Closed+=delegate { intro=null; demoIntro=false; };
+            intro.FormClosed+=delegate { intro=null; demoIntro=false; };
             nextProbe=0;
         } catch(Exception ex) { error="开场动画未能播放 · "+ex.GetBaseException().Message; }
     }
@@ -732,6 +734,7 @@ internal sealed class PanelWindow : Form {
         StackPlayback();
         var current=library.Items.Find(w=>w.Path==settings.Current);
         var remaining=TimeSpan.FromMilliseconds(Math.Max(0,next-clock.ElapsedMilliseconds));
+        if(expanded) displayProfile.Text=DisplayProfile.Read(host).Recommendation;
         status.Text=error.Length>0 ? error : "已选 "+settings.Selected.Count+" / "+library.Items.Count+
             ((settings.Enabled && settings.Rotate && settings.Selected.Count>1)?"    下一张 "+remaining.ToString(@"m\:ss"):"")+
             Environment.NewLine+(current==null?"勾选壁纸即可开始":current.Title);

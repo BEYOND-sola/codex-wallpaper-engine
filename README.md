@@ -1,4 +1,4 @@
-# Codex Wallpaper Engine
+﻿# Codex Wallpaper Engine
 
 在 Windows 版 Codex 中播放 Steam Wallpaper Engine 动态壁纸。点击内容区右下角的三个点，可以预览本机壁纸、手动切换，或将勾选的作品设为五分钟轮换列表。
 
@@ -7,6 +7,16 @@
 - Windows 10/11 x64，已安装 Codex 桌面端。
 - Steam 版 Wallpaper Engine 已启动，壁纸已下载到本机。
 - 安装为 Codex 插件需要支持 `codex plugin` 的 Codex CLI。启动脚本使用 Windows PowerShell 和 .NET Framework 4.x 自带的 C# 编译器。
+
+## 显示分辨率与安装
+
+下载 ZIP，解压到希望长期保留的目录。在该目录运行安装脚本，终端会显示当前屏幕的物理分辨率和推荐图标，然后注册插件。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
+```
+
+包内含 1080p、2K（1440p）和 4K（2160p）三套 ChatGPT 结形图标、Wallpaper Engine 旋转图标、X 与彩色署名。插件按 Codex 窗口所在屏幕的短边选择最接近的档位，跨屏时自动切换。壁纸面板中也可查看推荐档位。ChatGPT 图标左移完成后，两侧署名分别沿图标中心轴淡入。使用内置图像显示署名，其他电脑也能显示相同的 Lucida Calligraphy 字形。
 
 ## 快速启动
 
@@ -32,7 +42,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.ps1 -LaunchCodex
 ```
 
-5,750 颗粒子从窗口边缘汇聚成银河，再收拢成 ChatGPT 标志。图标成形后，当前动态壁纸在约 1.15 秒内淡入。启动时，最后一幕会等待 Codex 主内容区就绪再交接。Codex 已经打开时，可在壁纸库中点击「预览开场」观看完整动画，通过「启动动画」开关控制下次启动是否播放。
+在蓝紫色的星云与闪烁的远星上，粒子从边缘汇成银河，再收拢成 ChatGPT 结形。相同的粒子持续左移和旋转。右侧的 Wallpaper Engine 轮廓由原配色的冰蓝和白色粒子聚成，中间 X 也由星点组成。三个分辨率档位分别调整粒子密度，按窗口的物理像素绘制。图标成形后，当前动态壁纸在约 1.15 秒内淡入。启动时，最后一幕会等待 Codex 主内容区就绪再交接。Codex 已经打开时，可在壁纸库中点击「预览开场」观看完整动画，通过「启动动画」开关控制下次启动是否播放。
 
 从旧版本升级时，先在原壁纸面板点击「退出插件」，再运行新版启动脚本。原有的壁纸勾选和浓度设置会继续使用。
 
