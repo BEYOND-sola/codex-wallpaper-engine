@@ -147,8 +147,25 @@ internal sealed class GalaxyParticles {
                 double ey=edge<w?1:edge<w+h?edge-w:edge<2*w+h?h-1:2*(w+h)-edge;
                 double gather=Ease((t-.18*p.Seed)/1.27);
                 double gx=disk*.43*s*(p.ArmX*cs-p.ArmY*ss),gy=disk*s*(.17*(p.ArmX*ss+p.ArmY*cs)+.036*p.Dust);
-                x=Mix(Mix(ex,cx+(gx+.15*gy)*contract,gather),x,morph);
-                y=Mix(Mix(ey,cy+(gy-.19*gx)*contract,gather),y,morph);
+                double tx=cx+(gx+.15*gy)*contract,ty=cy+(gy-.19*gx)*contract;
+                double dx=tx-ex,dy=ty-ey;
+                // A perpendicular offset bends the approach and vanishes at both endpoints.
+                double bend=.17+.16*p.Seed;
+                double arc=4*gather*(1-gather)*bend;
+                double headX=ex+dx*gather-dy*arc,headY=ey+dy*gather+dx*arc;
+                if(gather>0 && gather<1 && p.Power>.90) {
+                    double speed=6*Math.Sqrt(gather*(1-gather));
+                    double span=Math.Min(gather,.032*speed*(1-gather));
+                    double approxLength=span*(Math.Abs(dx)+Math.Abs(dy))*(1+4*bend);
+                    int samples=Math.Min(64,Math.Max(1,(int)Math.Ceiling(approxLength)));
+                    for(int k=1;k<=samples;k++) {
+                        double tail=k/(double)samples, u=gather-span*tail;
+                        double curve=4*u*(1-u)*bend;
+                        canvas.Dot(ex+dx*u-dy*curve,ey+dy*u+dx*curve,p.Color,
+                            .44*p.Power*scale*(1-tail)*(1-tail)*Math.Min(1,speed),0);
+                    }
+                }
+                x=Mix(headX,x,morph); y=Mix(headY,y,morph);
             }
             double light=p.Power*(.87+.23*(p.Sin*tc+p.Cos*ts))*scale*(1+.45*flash);
             // Dimmer grains leave negative space in the dense finished knot.

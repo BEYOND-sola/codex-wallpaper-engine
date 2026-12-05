@@ -39,6 +39,8 @@ internal sealed class PanelWindow : Form {
     readonly ComboBox imports = new ComboBox();
     readonly Capsule toggle = new Capsule {Dots=true};
     readonly Panel searchBox=new Panel();
+    readonly PageCorners corners=new PageCorners();
+    readonly ToolTip hints=new ToolTip();
     readonly Panel body = new Panel();
     readonly Label heading = new Label(), searchLabel=new Label(), playlistLabel=new Label(), strengthLabel=new Label(), previewTitle=new Label();
     readonly PictureBox preview = new PictureBox();
@@ -82,7 +84,7 @@ internal sealed class PanelWindow : Form {
         toggle.FlatAppearance.BorderSize=0; toggle.BackColor=Color.FromArgb(44,49,58);
         toggle.Click += delegate { SetPage(!expanded); };
         body.BackColor=Color.FromArgb(21,26,32); body.AutoScroll=true;
-        Add(heading,"壁纸库"); heading.Font=new Font(Font.FontFamily,21,FontStyle.Bold);
+        Add(heading,"壁纸库");
         Add(searchLabel,"搜索本机壁纸"); Add(filter,""); filter.AccessibleName="搜索本机壁纸";
         filter.TextChanged += delegate { Populate(); };
         Add(list,""); list.View=View.Details; list.HeaderStyle=ColumnHeaderStyle.None; list.FullRowSelect=true;
@@ -125,7 +127,13 @@ internal sealed class PanelWindow : Form {
         filter.BorderStyle=BorderStyle.None; filter.BackColor=Skin.Mist;
         imports.FlatStyle=FlatStyle.Flat; imports.BackColor=Skin.Mist;
         toggle.BackColor=Skin.Mist; toggle.ForeColor=Skin.Pine;
-        heading.Font=new Font("Microsoft YaHei UI",22,FontStyle.Bold);
+        Controls.Add(back); back.Dots=true; back.Text=String.Empty; back.BackColor=Skin.Paper; back.AccessibleName="返回聊天"; hints.SetToolTip(back,"返回聊天");
+        back.Visible=false;
+        // Only the glyphs have a child window. The panel owns the space between them.
+        using(var glyphs=new System.Drawing.Drawing2D.GraphicsPath()) {
+            for(int i=-1;i<=1;i++) glyphs.AddEllipse(DotSurface.Size.Width/2+i*8-4,DotSurface.Size.Height/2-4,8,8);
+            back.Region=new Region(glyphs);
+        }
         Opacity=.80;
         onMove=delegate(IntPtr h,uint ev,IntPtr window,int obj,int child,uint thread,uint ts) {
             if(window==host && obj==0 && child==0 && Visible && !updatingGeometry) SyncGeometry();
@@ -178,8 +186,10 @@ internal sealed class PanelWindow : Form {
     void SetPage(bool open) {
         if(open==expanded) return;
         double phase=animating?MotionPhase():(expanded?1:0);
+        corners.Hide();
         if(!open && !animating && body.Visible) CapturePage();
         if(dotsPresented) { DotSurface.Reset(Handle); dotsPresented=false; }
+        back.Visible=false;
         expanded=open;
         if(!SystemInformation.IsMenuAnimationEnabled || chatLocal.IsEmpty || !Visible) {
             FinishMotion(); return;
@@ -196,8 +206,8 @@ internal sealed class PanelWindow : Form {
     void FinishMotion() {
         motion.Stop(); animating=false;
         if(expanded && Native.GetForegroundWindow()!=Handle && Native.GetForegroundWindow()!=host) expanded=false;
-        Opacity=expanded?.98:1; LayoutPanel();
-        if(expanded) FocusPage();
+        Opacity=1; LayoutPanel();
+        if(expanded) { FocusPage(); Refresh(); }
         else if(Native.IsDisplayed(host)) {
             if(Native.GetForegroundWindow()==Handle) Native.SetForegroundWindow(host);
             if(wasVisible && layer!=IntPtr.Zero) {
@@ -207,7 +217,7 @@ internal sealed class PanelWindow : Form {
     }
     void CapturePage() {
         if(body.Width<1 || body.Height<1 || (long)body.Width*body.Height>4000000) return;
-        var image=new Bitmap(body.Width,body.Height);
+        var image=new Bitmap(ClientSize.Width,ClientSize.Height);
         try {
             if(!Native.PageIsUncovered(Handle,Bounds)) { image.Dispose(); return; }
             using(var capture=Graphics.FromImage(image)) {
@@ -255,9 +265,9 @@ internal sealed class PanelWindow : Form {
     }
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);
-        if(!animating) return;
+        if(!animating) { e.Graphics.Clear(BackColor); return; }
         var g=e.Graphics;
-        g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.Low;
+        g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
         if(lastPage!=null) g.DrawImage(lastPage,ClientRectangle);
         else {
             if(preview.Image!=null) {
@@ -276,15 +286,47 @@ internal sealed class PanelWindow : Form {
         var chat=chatLocal; chat.Offset(lastBounds.Location); chat.Intersect(lastBounds);
         if(chat.IsEmpty) { Hide(); return; }
         var frame=expanded ? chat : EntryBounds(chat);
-        bool layout=Bounds.Size!=frame.Size || body.Visible!=expanded;
+        bool layout=Bounds.Size!=frame.Size || body.Visible!=expanded || (expanded && body.Width!=frame.Width);
         MaximumSize=frame.Size; Bounds=frame;
         if(layout || !expanded) {
             toggle.Visible=!expanded; toggle.Bounds=new Rectangle(0,0,48,28);
             body.Visible=expanded;
-            if(expanded) { body.Bounds=new Rectangle(Point.Empty,frame.Size); LayoutPage(); }
-            Skin.Clip(this,expanded?22:14);
+            back.Visible=expanded;
+            if(expanded) {
+                back.Bounds=EntryBounds(ClientRectangle); back.BringToFront();
+                body.Bounds=new Rectangle(0,0,ClientSize.Width,Math.Max(1,back.Top-4));
+                LayoutPage();
+            } else { corners.Hide(); Skin.Clip(this,14); }
             if(!expanded && !dotsPresented) dotsPresented=DotSurface.Show(Handle,frame.Location);
         }
+        if(expanded && Visible) corners.Place(this);
+    }
+    bool OverReturn(Point point) {
+        return expanded && !animating && back.Visible && back.Bounds.Contains(point);
+    }
+    protected override void OnMouseClick(MouseEventArgs e) {
+        base.OnMouseClick(e);
+        if(e.Button==MouseButtons.Left && OverReturn(e.Location)) back.PerformClick();
+    }
+    protected override void OnMouseMove(MouseEventArgs e) {
+        base.OnMouseMove(e);
+        bool over=OverReturn(e.Location);
+        Cursor=over?Cursors.Hand:Cursors.Default;
+        if(over!=returnHover) {
+            returnHover=over;
+            hints.SetToolTip(this,over?"返回聊天":null);
+        }
+    }
+    bool returnHover;
+    protected override void OnMouseLeave(EventArgs e) {
+        base.OnMouseLeave(e);
+        if(returnHover) { returnHover=false; Cursor=Cursors.Default; hints.SetToolTip(this,null); }
+    }
+    protected override void OnVisibleChanged(EventArgs e) {
+        base.OnVisibleChanged(e);
+        if(corners==null) return;
+        if(!Visible) corners.Hide();
+        else if(expanded && !animating) corners.Place(this);
     }
     void SyncGeometry() {
         updatingGeometry=true;
@@ -324,31 +366,65 @@ internal sealed class PanelWindow : Form {
         });
     }
     void LayoutPage() {
-        body.SuspendLayout(); body.AutoScrollPosition=Point.Empty;
-        int pad=24, usable=Math.Max(300,body.Width-2*pad-18);
-        bool wide=usable>=650;
-        int left=wide?(usable-24)*44/100:usable;
-        int right=wide?usable-left-24:usable;
-        int x=wide?pad+left+24:pad;
-        int listHeight=wide?Math.Max(328,body.Height-165):210;
-        int y=wide?78:150+listHeight;
-        heading.SetBounds(pad,18,Math.Max(140,usable-120),44); back.SetBounds(pad+usable-92,21,92,33);
-        searchLabel.SetBounds(pad,78,left,22); searchBox.SetBounds(pad,103,left,32); filter.SetBounds(14,6,left-28,20); Skin.Clip(searchBox,16);
-        list.SetBounds(pad,146,left,listHeight-6); Skin.Clip(list,14); list.Columns[0].Width=Math.Max(100,left-22);
-        int picHeight=Math.Min(265,Math.Max(140,right*9/16));
-        preview.SetBounds(x,y,right,picHeight); Skin.Clip(preview,18); y+=picHeight+8;
-        previewTitle.SetBounds(x,y,right,26); y+=34;
-        apply.SetBounds(x,y,125,32); nextButton.SetBounds(x+133,y,85,32); y+=50;
-        enabled.SetBounds(x,y,132,26); rotate.SetBounds(x+138,y,145,26); y+=36;
-        strengthLabel.SetBounds(x,y+4,70,24); opacity.SetBounds(x+72,y,right-72,32); y+=43;
-        playlistLabel.SetBounds(x,y,right,24); y+=28;
-        imports.SetBounds(x,y+2,right-76,28); import.SetBounds(x+right-68,y,68,30); y+=46;
-        refresh.SetBounds(x,y,108,31); quit.SetBounds(x+116,y,90,31); y+=45;
-        introEnabled.SetBounds(x,y,126,30); introPreview.SetBounds(x+138,y,100,31); y+=39;
-        displayProfile.SetBounds(x,y,right,27); y+=30;
-        status.SetBounds(x,y,right,57);
-        body.AutoScrollMinSize=new Size(0,y+70);
+        Point scroll=body.AutoScrollPosition;
+        body.SuspendLayout();
+        body.AutoScrollPosition=Point.Empty;
+        int pad=Math.Max(10,Math.Min(32,body.Width/42));
+        int usable=Math.Max(1,body.Width-2*pad-SystemInformation.VerticalScrollBarWidth);
+        int line=Math.Max(22,Font.Height+6), button=line+8;
+        bool wide=usable>=Math.Max(620,Font.Height*34);
+        int left=wide?(usable-pad)*44/100:usable;
+        int right=wide?usable-left-pad:usable, x=wide?pad+left+pad:pad;
+        int titlePx=Math.Max(15,Math.Min(Math.Min(44,body.Height/15),usable/4));
+        if(heading.Font.Unit!=GraphicsUnit.Pixel || heading.Font.Size!=titlePx) {
+            var old=heading.Font;
+            heading.Font=new Font(Font.FontFamily,titlePx,FontStyle.Bold,GraphicsUnit.Pixel);
+            if(old!=Font) old.Dispose();
+        }
+        var titleSize=TextRenderer.MeasureText(heading.Text,heading.Font);
+        heading.SetBounds(pad,pad,usable,titleSize.Height+4);
+        int start=heading.Bottom+pad/2;
+        searchLabel.SetBounds(pad,start,left,line);
+        searchBox.SetBounds(pad,searchLabel.Bottom+4,left,button);
+        filter.SetBounds(12,(button-filter.PreferredHeight)/2,Math.Max(1,left-24),filter.PreferredHeight);
+        Skin.Clip(searchBox,button/2);
+        int listTop=searchBox.Bottom+8;
+        int listHeight=wide?Math.Max(180,body.Height-listTop-pad):Math.Max(145,Math.Min(265,body.Height/3));
+        list.SetBounds(pad,listTop,left,listHeight);
+        Skin.Clip(list,14); list.Columns[0].Width=Math.Max(1,left-SystemInformation.VerticalScrollBarWidth-4);
+
+        bool stacked=right<Math.Max(245,Font.Height*15);
+        int row=stacked?2*button+4:button;
+        int y=wide?start:list.Bottom+pad;
+        int textBlock=3*line;
+        int fixedHeight=4*row+2*button+3*line+textBlock+4;
+        int space=body.Height-pad-y-fixedHeight;
+        int picture=Math.Max(105,Math.Min(Math.Max(120,right*9/16),space-8*6));
+        int gap=Math.Max(6,(space-picture)/8);
+        preview.SetBounds(x,y,right,picture); Skin.Clip(preview,18);
+        previewTitle.SetBounds(x,preview.Bottom+4,right,line);
+        y=previewTitle.Bottom+gap;
+        LayoutPair(apply,nextButton,x,y,right,button,stacked); y+=row+gap;
+        LayoutPair(enabled,rotate,x,y,right,button,stacked); y+=row+gap;
+        int labelWidth=Math.Min(right/2,strengthLabel.PreferredWidth+10);
+        strengthLabel.SetBounds(x,y,labelWidth,button); opacity.SetBounds(x+labelWidth,y,right-labelWidth,button); y+=button+gap;
+        playlistLabel.SetBounds(x,y,right,line); y+=line;
+        int importWidth=Math.Min(74,right/3);
+        imports.SetBounds(x,y,Math.Max(1,right-importWidth-8),button);
+        import.SetBounds(x+right-importWidth,y,importWidth,button); y+=button+gap;
+        LayoutPair(refresh,quit,x,y,right,button,stacked); y+=row+gap;
+        LayoutPair(introEnabled,introPreview,x,y,right,button,stacked); y+=row+gap;
+        displayProfile.SetBounds(x,y,right,line); y+=line+gap;
+        status.SetBounds(x,y,right,textBlock);
+        body.AutoScrollMinSize=new Size(0,Math.Max(list.Bottom,status.Bottom)+pad);
         body.ResumeLayout(true);
+        body.AutoScrollPosition=new Point(-scroll.X,-scroll.Y);
+    }
+    static void LayoutPair(Control first,Control second,int x,int y,int width,int height,bool stacked) {
+        int part=stacked?width:(width-8)/2;
+        first.SetBounds(x,y,part,height);
+        if(stacked) second.SetBounds(x,first.Bottom+4,width,height);
+        else second.SetBounds(first.Right+8,y,width-part-8,height);
     }
     void DrawWallpaperRow(object sender,DrawListViewSubItemEventArgs e) {
         var g=e.Graphics; var r=e.Bounds;
@@ -741,6 +817,7 @@ internal sealed class PanelWindow : Form {
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
         if(intro!=null) intro.Close();
+        hints.Dispose();
         timer.Stop(); if(showHook!=IntPtr.Zero) Native.UnhookWinEvent(showHook);
         launchRequest.Dispose(); launchReady.Dispose();
         if(hook!=IntPtr.Zero) Native.UnhookWinEvent(hook); StopLayer(); fadeTimer.Dispose(); motion.Dispose(); ClearImages(); base.OnFormClosed(e); Application.ExitThread();

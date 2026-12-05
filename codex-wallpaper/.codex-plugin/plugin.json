@@ -1,6 +1,6 @@
 {
   "name": "codex-wallpaper",
-  "version": "1.12.0",
+  "version": "1.13.4",
   "description": "在 Windows 版 Codex 中选择并轮换 Wallpaper Engine 动态壁纸。",
   "skills": "./skills/",
   "interface": {

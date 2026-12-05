@@ -24,12 +24,17 @@ internal static class Skin {
 internal sealed class Capsule : Button {
     bool hover,pressed;
     internal bool Primary,Dots;
-    internal Capsule() { SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true); Cursor=Cursors.Hand; }
+    internal Capsule() { SetStyle(ControlStyles.UserPaint|ControlStyles.SupportsTransparentBackColor|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true); Cursor=Cursors.Hand; }
     protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e); hover=true; Invalidate();}
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e); hover=pressed=false; Invalidate();}
     protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e); pressed=true; Invalidate();}
     protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e); pressed=false; Invalidate();}
     protected override void OnPaint(PaintEventArgs e) {
+        if(Dots) {
+            DotSurface.DrawDots(e.Graphics,ClientSize);
+            if(Focused && ShowFocusCues) e.Graphics.DrawEllipse(Pens.DarkSlateGray,Width/2-3,Height/2-3,6,6);
+            return;
+        }
         var g=e.Graphics; g.Clear(Parent==null?Skin.Paper:Parent.BackColor); g.SmoothingMode=SmoothingMode.AntiAlias;
         var r=new RectangleF(1,1,Width-3,Height-3);
         var fill=Primary?Skin.Pine:(hover||pressed?Skin.Selected:Skin.Mist);
@@ -39,10 +44,7 @@ internal sealed class Capsule : Button {
         using(var edge=new Pen(Focused && ShowFocusCues?Skin.Pine:Skin.Line,Focused && ShowFocusCues?2:1)) {
             g.FillPath(brush,path); g.DrawPath(edge,path);
         }
-        if(Dots) {
-            using(var brush=new SolidBrush(Skin.Pine))
-                for(int i=-1;i<=1;i++) g.FillEllipse(brush,Width/2f-2+i*8,Height/2f-2,4,4);
-        } else TextRenderer.DrawText(g,Text,Font,ClientRectangle,Enabled?(Primary?Color.White:Skin.Ink):Skin.Muted,
+        TextRenderer.DrawText(g,Text,Font,ClientRectangle,Enabled?(Primary?Color.White:Skin.Ink):Skin.Muted,
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
     }
 }

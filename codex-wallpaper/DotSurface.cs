@@ -22,27 +22,35 @@ internal static class DotSurface {
         SetWindowLong(window,-20,style & ~0x80000);
         SetWindowLong(window,-20,style | 0x80000);
     }
+    internal static void DrawDots(Graphics g,Size size) {
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var rim=new SolidBrush(Color.FromArgb(180,20,41,34)))
+        using(var fill=new SolidBrush(Color.FromArgb(249,251,246)))
+            for(int i=-1;i<=1;i++) {
+                float x=size.Width/2f+i*8,y=size.Height/2f;
+                g.FillEllipse(rim,x-2.9f,y-2.9f,5.8f,5.8f);
+                g.FillEllipse(fill,x-2,y-2,4,4);
+            }
+    }
     internal static bool Show(IntPtr window,Point position) {
         using(var bitmap=new Bitmap(Size.Width,Size.Height,PixelFormat.Format32bppPArgb)) {
             using(var g=Graphics.FromImage(bitmap)) {
                 // Alpha zero passes clicks to the underlying chat. One alpha unit preserves the target.
                 g.Clear(Color.FromArgb(1,0,0,0)); g.SmoothingMode=SmoothingMode.AntiAlias;
-                using(var rim=new SolidBrush(Color.FromArgb(180,20,41,34)))
-                using(var fill=new SolidBrush(Color.FromArgb(249,251,246)))
-                    for(int i=-1;i<=1;i++) {
-                        float x=Size.Width/2f+i*8,y=Size.Height/2f;
-                        g.FillEllipse(rim,x-2.9f,y-2.9f,5.8f,5.8f);
-                        g.FillEllipse(fill,x-2,y-2,4,4);
-                    }
+                DrawDots(g,Size);
             }
-            IntPtr dc=CreateCompatibleDC(IntPtr.Zero),surface=bitmap.GetHbitmap(Color.FromArgb(0));
-            IntPtr old=SelectObject(dc,surface);
-            try {
-                Reset(window);
-                var origin=Point.Empty; var size=Size;
-                var blend=new Blend {Alpha=255,Format=1};
-                return UpdateLayeredWindow(window,IntPtr.Zero,ref position,ref size,dc,ref origin,0,ref blend,2);
-            } finally { SelectObject(dc,old); DeleteObject(surface); DeleteDC(dc); }
+            Reset(window);
+            return ShowBitmap(window,position,bitmap);
         }
+    }
+    internal static bool ShowBitmap(IntPtr window,Point position,Bitmap bitmap) {
+        IntPtr dc=CreateCompatibleDC(IntPtr.Zero),surface=bitmap.GetHbitmap(Color.FromArgb(0));
+        IntPtr old=SelectObject(dc,surface);
+        try {
+
+            var origin=Point.Empty; var size=bitmap.Size;
+            var blend=new Blend {Alpha=255,Format=1};
+            return UpdateLayeredWindow(window,IntPtr.Zero,ref position,ref size,dc,ref origin,0,ref blend,2);
+        } finally { SelectObject(dc,old); DeleteObject(surface); DeleteDC(dc); }
     }
 }
