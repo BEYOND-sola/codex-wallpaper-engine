@@ -84,10 +84,26 @@ internal sealed class GalaxyParticles {
     struct Canvas {
         internal readonly int W,H;
         readonly IntPtr bits;
-        internal Canvas(IntPtr bits,int w,int h) {this.bits=bits;W=w;H=h;}
+        readonly bool doublePixels;
+        internal Canvas(IntPtr bits,int w,int h,bool doublePixels=false) {this.bits=bits;W=w;H=h;this.doublePixels=doublePixels;}
         // Premultiplied additive light works on both the opaque sky and a
         // transparent frame above the live wallpaper. Every write is bounded.
         unsafe void Add(int x,int y,int ink,double light) {
+            if(doublePixels) {
+                x*=2; y*=2;
+                if((uint)x>=(uint)W || (uint)y>=(uint)H || light<.004) return;
+                int alpha2=Math.Min(255,(int)(255*light));
+                uint rgba=(uint)((alpha2<<24)|((((ink>>16)&255)*alpha2/255)<<16)|
+                    ((((ink>>8)&255)*alpha2/255)<<8)|((ink&255)*alpha2/255));
+                uint* top=(uint*)bits+y*W+x;
+                top[0]=Saturate(top[0],rgba);
+                if(x+1<W) top[1]=Saturate(top[1],rgba);
+                if(y+1<H) {
+                    top[W]=Saturate(top[W],rgba);
+                    if(x+1<W) top[W+1]=Saturate(top[W+1],rgba);
+                }
+                return;
+            }
             if((uint)x>=(uint)W || (uint)y>=(uint)H || light<.004) return;
             int a=Math.Min(255,(int)(255*light));
             uint* pixel=(uint*)bits+y*W+x; uint old=*pixel;
@@ -97,7 +113,15 @@ internal sealed class GalaxyParticles {
             int blue=Math.Min(255,(int)(old&255)+(ink&255)*a/255);
             *pixel=(uint)((alpha<<24)|(red<<16)|(green<<8)|blue);
         }
+        // Four independent saturating byte additions without unpacking RGBA.
+        static uint Saturate(uint a,uint b) {
+            uint low=(a&0x7f7f7f7fu)+(b&0x7f7f7f7fu);
+            uint overflow=((a&b)|(low&(a|b)))&0x80808080u;
+            return (low^((a^b)&0x80808080u))|overflow|(overflow-(overflow>>7));
+        }
+        internal Canvas Doubled() { return new Canvas(bits,W,H,true); }
         internal void Dot(double x,double y,int ink,double light,double size) {
+            if(doublePixels) { x=(x-.5)*.5; y=(y-.5)*.5; }
             int ix=(int)Math.Floor(x),iy=(int)Math.Floor(y);
             double fx=x-ix,fy=y-iy;
             Add(ix,iy,ink,light*(1-fx)*(1-fy)); Add(ix+1,iy,ink,light*fx*(1-fy));
@@ -139,13 +163,19 @@ internal sealed class GalaxyParticles {
         double twist=GalaxyScene.KnotAngle(t),ct=Math.Cos(twist),st=Math.Sin(twist);
         double ts=Math.Sin(t*2),tc=Math.Cos(t*2);
         double flash=Ease((t-2.39)/.34)*(1-Ease((t-2.76)/.73));
+        var large=canvas.Doubled();
+
         foreach(var p in stars) {
             double x=left+logo*(ct*p.Knot.X-st*p.Knot.Y),y=cy+logo*(st*p.Knot.X+ct*p.Knot.Y);
+            double opening=0;
             if(morph<1) {
                 double edge=p.Edge*2*(w+h);
                 double ex=edge<w?edge:edge<w+h?w-1:edge<2*w+h?2*w+h-edge:1;
                 double ey=edge<w?1:edge<w+h?edge-w:edge<2*w+h?h-1:2*(w+h)-edge;
-                double gather=Ease((t-.18*p.Seed)/1.27);
+                double travel=t-.18*p.Seed;
+                double gather=Ease(travel/1.27);
+                // Resolve each head at native pixel density as it settles into its arm.
+                opening=1-Ease((travel-1.05)/.22);
                 double gx=disk*.43*s*(p.ArmX*cs-p.ArmY*ss),gy=disk*s*(.17*(p.ArmX*ss+p.ArmY*cs)+.036*p.Dust);
                 double tx=cx+(gx+.15*gy)*contract,ty=cy+(gy-.19*gx)*contract;
                 double dx=tx-ex,dy=ty-ey;
@@ -153,25 +183,29 @@ internal sealed class GalaxyParticles {
                 double bend=.17+.16*p.Seed;
                 double arc=4*gather*(1-gather)*bend;
                 double headX=ex+dx*gather-dy*arc,headY=ey+dy*gather+dx*arc;
-                if(gather>0 && gather<1 && p.Power>.90) {
+                if(gather>0 && opening>0 && p.Power>.90) {
                     double speed=6*Math.Sqrt(gather*(1-gather));
-                    double span=Math.Min(gather,.032*speed*(1-gather));
-                    double approxLength=span*(Math.Abs(dx)+Math.Abs(dy))*(1+4*bend);
-                    int samples=Math.Min(64,Math.Max(1,(int)Math.Ceiling(approxLength)));
+                    double span=Math.Min(gather,.064*speed*(1-gather));
+                    // Bound the arc speed using its endpoint tangents in the doubled pixel grid.
+                    double slope=4*bend*Math.Max(Math.Abs(1-2*gather),Math.Abs(1-2*(gather-span)));
+                    double approxLength=span*Math.Sqrt((dx*dx+dy*dy)*(1+slope*slope));
+                    int samples=Math.Min(64,Math.Max(1,(int)Math.Ceiling(approxLength*.5)));
                     for(int k=1;k<=samples;k++) {
                         double tail=k/(double)samples, u=gather-span*tail;
                         double curve=4*u*(1-u)*bend;
-                        canvas.Dot(ex+dx*u-dy*curve,ey+dy*u+dx*curve,p.Color,
-                            .44*p.Power*scale*(1-tail)*(1-tail)*Math.Min(1,speed),0);
+                        large.Dot(ex+dx*u-dy*curve,ey+dy*u+dx*curve,p.Color,
+                            .44*p.Power*scale*opening*(1-tail)*(1-tail)*Math.Min(1,speed),0);
                     }
                 }
                 x=Mix(headX,x,morph); y=Mix(headY,y,morph);
             }
             double light=p.Power*(.87+.23*(p.Sin*tc+p.Cos*ts))*scale*(1+.45*flash);
             // Dimmer grains leave negative space in the dense finished knot.
-            canvas.Dot(x,y,p.Color,light*Mix(1.95,.88,morph),scale*p.Power);
+            double core=light*Mix(1.95,.88,morph);
+            if(opening>0) large.Dot(x,y,p.Color,core*opening,scale*p.Power);
+            if(opening<1) canvas.Dot(x,y,p.Color,core*(1-opening),scale*p.Power);
             if(p.Power>1.55 && morph<1) {
-                double flare=light*.23*(1-morph),reach=scale*1.6;
+                double flare=light*.23*(1-morph),reach=scale*1.6*(1+opening);
                 canvas.Dot(x-reach,y,p.Color,flare,0); canvas.Dot(x+reach,y,p.Color,flare,0);
                 canvas.Dot(x,y-reach,p.Color,flare,0); canvas.Dot(x,y+reach,p.Color,flare,0);
             }

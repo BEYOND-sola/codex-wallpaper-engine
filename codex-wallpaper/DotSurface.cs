@@ -7,6 +7,8 @@ using System.Runtime.InteropServices;
 // A layered surface keeps the entry hit-testable between the three visible dots.
 internal static class DotSurface {
     internal static readonly Size Size=new Size(48,28);
+    const int Spacing=8;
+    internal const int InkWidth=Spacing*2+6;
     [StructLayout(LayoutKind.Sequential,Pack=1)]
     struct Blend { public byte Operation,Flags,Alpha,Format; }
     [DllImport("user32")] static extern bool UpdateLayeredWindow(IntPtr window,IntPtr dest,ref Point position,ref Size size,IntPtr source,ref Point origin,int key,ref Blend blend,int flags);
@@ -27,7 +29,7 @@ internal static class DotSurface {
         using(var rim=new SolidBrush(Color.FromArgb(180,20,41,34)))
         using(var fill=new SolidBrush(Color.FromArgb(249,251,246)))
             for(int i=-1;i<=1;i++) {
-                float x=size.Width/2f+i*8,y=size.Height/2f;
+                float x=size.Width/2f+i*Spacing,y=size.Height/2f;
                 g.FillEllipse(rim,x-2.9f,y-2.9f,5.8f,5.8f);
                 g.FillEllipse(fill,x-2,y-2,4,4);
             }

@@ -35,6 +35,37 @@ internal sealed class Library {
     static object Read(string path) {
         return Json.DeserializeObject(File.ReadAllText(path).TrimStart('\uFEFF', '?'));
     }
+    static readonly string[] ImageExtensions={".gif",".jpg",".jpeg",".png",".bmp"};
+    static string FindPreview(string dir,string declared) {
+        // Workshop metadata can point to a subfolder, but never load a remote file
+        // or traverse a junction outside the project to find preview artwork.
+        if(!String.IsNullOrWhiteSpace(declared) && declared.IndexOf(':')<0) {
+            try {
+                if(!Path.IsPathRooted(declared) && ImageExtensions.Contains(Path.GetExtension(declared),Paths)) {
+                    string path=dir;
+                    foreach(string part in declared.Split('/','\\')) {
+                        if(part=="" || part==".") continue;
+                        if(part.TrimEnd() == "..") { path=null; break; }
+                        path=Path.Combine(path,part);
+                        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) { path=null; break; }
+                    }
+                    if(path!=null && File.Exists(path)) return path;
+                }
+            } catch(ArgumentException) {} catch(IOException) {} catch(UnauthorizedAccessException) {}
+              catch(NotSupportedException) {}
+        }
+        try {
+            var files=Directory.GetFiles(dir).Where(p=>ImageExtensions.Contains(Path.GetExtension(p),Paths)
+                && (File.GetAttributes(p)&FileAttributes.ReparsePoint)==0).ToList();
+            foreach(string name in new[]{"preview","cover","thumbnail","thumb","wallpaper","background"}) {
+                string match=files.Where(p=>Paths.Equals(Path.GetFileNameWithoutExtension(p),name))
+                    .OrderBy(p=>Array.IndexOf(ImageExtensions,Path.GetExtension(p).ToLowerInvariant())).FirstOrDefault();
+                if(match!=null) return match;
+            }
+            return files.Count==1?files[0]:null;
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        return null;
+    }
     public void Refresh() {
         var libraries = new HashSet<string>(Paths);
         string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamPath",null) as string;
@@ -68,8 +99,7 @@ internal sealed class Library {
                     var meta = Read(project);
                     string type = Get(meta,"type") as string;
                     if (type != null && !new[]{"scene","video","web"}.Contains(type, Paths)) continue;
-                    string thumbnail = Get(meta,"preview") as string;
-                    string preview = String.IsNullOrWhiteSpace(thumbnail) ? null : Path.Combine(dir,Path.GetFileName(thumbnail));
+                    string preview = FindPreview(dir,Get(meta,"preview") as string);
                     found[project] = new Wallpaper { Path = project, Type = type, Preview = preview, Title = Get(meta,"title") as string ?? Path.GetFileName(dir) };
                 } catch (ArgumentException) {} catch (IOException) {} catch (InvalidOperationException) {}
             }

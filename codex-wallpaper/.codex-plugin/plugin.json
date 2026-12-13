@@ -1,10 +1,10 @@
 {
   "name": "codex-wallpaper",
-  "version": "1.13.4",
+  "version": "2.0.0",
   "description": "在 Windows 版 Codex 中选择并轮换 Wallpaper Engine 动态壁纸。",
   "skills": "./skills/",
   "interface": {
     "displayName": "Wallpaper Engine 壁纸",
-    "shortDescription": "自动匹配 1080p、2K 和 4K 图标的动态壁纸"
+    "shortDescription": "预览本地图片和 GIF，选择并轮换 Wallpaper Engine 壁纸"
   }
 }

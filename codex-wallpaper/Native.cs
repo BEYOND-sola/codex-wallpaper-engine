@@ -40,16 +40,6 @@ internal static class Native {
         SetLayeredWindowAttributes(hwnd,0,(byte)(percent * 255 / 100),2);
     }
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out Rect r);
-    internal static bool PageIsUncovered(IntPtr page,Rectangle bounds) {
-        if(!SystemInformation.VirtualScreen.Contains(bounds)) return false;
-        // Skip the snapshot if another visible window could be in the captured area.
-        for(var other=GetWindow(page,3);other!=IntPtr.Zero;other=GetWindow(other,3)) {
-            Rect r;
-            if(IsDisplayed(other) && GetWindowRect(other,out r) &&
-                bounds.IntersectsWith(Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom))) return false;
-        }
-        return true;
-    }
     internal static bool NeedsPlacement(IntPtr window, Rectangle bounds) {
         Rect r;
         return !GetWindowRect(window,out r) || r.Left!=bounds.Left || r.Top!=bounds.Top ||

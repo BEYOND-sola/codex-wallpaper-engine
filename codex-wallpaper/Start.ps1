@@ -4,11 +4,12 @@ $cacheDir = Join-Path $env:LOCALAPPDATA 'CodexWallpaper'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | Sort-Object Name
 $assets = Join-Path $PSScriptRoot 'assets'
+$page = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'Glass.xaml')
 $icons = @(Get-ChildItem -LiteralPath (Join-Path $assets 'intro') -Recurse -File | Sort-Object FullName)
 # Keep the compiled filename bounded as more resources are embedded.
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
-    $manifest = foreach ($file in (@($sources) + $icons)) {
+    $manifest = foreach ($file in (@($sources) + $icons + $page)) {
         $stream = $file.OpenRead()
         try { $file.FullName.Substring($PSScriptRoot.Length) + '=' + [BitConverter]::ToString($sha.ComputeHash($stream)) }
         finally { $stream.Dispose() }
@@ -22,7 +23,7 @@ if (!(Test-Path -LiteralPath $exe)) {
     try {
         $resources = @($icons | ForEach-Object { $name = $_.FullName.Substring($assets.Length+1).Replace('\','.')
             "/resource:$($_.FullName),$name" })
-        & $compiler @resources /nologo /target:winexe /unsafe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
+        & $compiler @resources "/resource:$($page.FullName),Glass.xaml" /r:WindowsFormsIntegration.dll /nologo /target:winexe /unsafe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
         if ($LASTEXITCODE) { throw "Compilation failed ($LASTEXITCODE)" }
         if (!(Test-Path -LiteralPath $exe)) { Move-Item -LiteralPath $tempExe -Destination $exe }
     } finally {
