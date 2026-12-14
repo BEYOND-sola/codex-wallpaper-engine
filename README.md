@@ -2,7 +2,13 @@
 
 在 Windows 版 Codex 中播放 Steam Wallpaper Engine 动态壁纸。点击内容区右下角的三个点，可以预览本机壁纸、手动切换，或将勾选的作品设为五分钟轮换列表。
 
-[下载 v2.0.0 安装包](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/download/v2.0.0/Codex-Wallpaper-Engine-2.0.0.zip) · [发布说明](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/tag/v2.0.0)
+[下载 v2.0.1 安装包](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/download/v2.0.1/Codex-Wallpaper-Engine-2.0.1.zip) · [发布说明](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/tag/v2.0.1)
+
+## 2.0.1 更新
+
+- **桌面入口修复**。快捷方式直接启动固定位置的程序，插件版本目录清理后仍可使用。升级时自动合并本插件创建的重复入口。
+- **高清图标**。安装时从本机 Codex 读取多尺寸图标，最高支持 256 × 256 像素，避免放大单张小图。
+- **更通透的玻璃面板**。减淡中央蒙层，把折射集中在边缘，并保留壁纸名称和开关下方的衬底。
 
 ## 2.0 新功能
 
@@ -13,7 +19,7 @@
 
 ## 从旧版升级
 
-先在旧版面板中选择「退出插件」，再解压新版并按下方说明启动。2.0 沿用原来的勾选列表、壁纸浓度和轮换设置。使用桌面快捷方式的用户请重新运行下方带 `-InstallShortcut` 的命令，让快捷方式指向新版。
+从 2.0.1 起，解压新版后运行 `Install.ps1` 即可更新桌面入口。若只使用启动脚本，运行一次下方带 `-InstallShortcut` 的命令。安装器会在编译成功后退出旧伴侣程序，替换固定位置的程序，并合并能确认属于本插件的桌面副本。重复运行同一版本时不会重复创建快捷方式。已有登录自启项会同步修复。
 
 ## 环境
 
@@ -39,9 +45,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.ps1
 ```
 
-首次运行会在当前用户的本地应用数据目录编译伴侣程序。回到 Codex 后，点击右下角的三个点打开壁纸库。重复运行脚本只保留一个实例。
+首次运行会在 `%USERPROFILE%\.codex\wallpaper-runtime` 编译伴侣程序。回到 Codex 后，点击右下角的三个点打开壁纸库。重复运行脚本只保留一个实例。
 
-要创建桌面入口 **Codex-Wallpaper**，在同一目录运行以下命令。以后双击该入口即可先显示银河动画，再打开 Codex。保留解压目录供快捷方式调用。
+要创建桌面入口 **Codex-Wallpaper**，在同一目录运行以下命令。以后双击该入口即可先显示银河动画，再打开 Codex。快捷方式直接调用本地程序，不依赖插件缓存中的版本目录。高清图标来自本机 Codex 安装包，支持多种桌面缩放尺寸。
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex-wallpaper\Start.ps1 -InstallShortcut
@@ -81,13 +87,13 @@ codex plugin add codex-wallpaper@wallpaper-engine-local
 
 插件通过 Wallpaper Engine 命令行创建独立播放窗口，使用 Windows 窗口层级与透明度将其贴合 Codex。壁纸跟随桌面端主窗口，可用于已有聊天、新聊天和站点页面。切换时短暂同时运行两个播放窗口，显卡负载可能暂时升高。
 
-本仓库不分发壁纸素材。用户设置保存在 `%LOCALAPPDATA%\CodexWallpaper\settings.json`，缩略图和最近查看的预览保存在内存中。
+本仓库不分发壁纸素材。用户设置保存在 `%USERPROFILE%\.codex\wallpaper-runtime\settings.json`，缩略图和最近查看的预览保存在内存中。
 
 ## 排查与卸载
 
 如果找不到壁纸，先确认 Wallpaper Engine 正在运行，并在其库中确认作品已下载，再刷新壁纸库。如果看不到三个点，运行启动命令并切回 Codex 主窗口。
 
-要卸载，先在壁纸页面点击「退出插件」，再运行：
+要卸载，先在壁纸页面点击「退出插件」，删除桌面上的 Codex-Wallpaper 快捷方式及已有的「Codex 壁纸后台」登录启动项。若要保留设置，请备份上述 settings.json，再移除 wallpaper-runtime 文件夹。最后运行以下命令。
 
 ```powershell
 codex plugin remove codex-wallpaper@wallpaper-engine-local

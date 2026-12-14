@@ -4,7 +4,7 @@
       TextElement.Foreground="#182945" TextOptions.TextFormattingMode="Ideal">
     <Grid.Resources>
         <SolidColorBrush x:Key="Accent" Color="#266AF5"/>
-        <SolidColorBrush x:Key="Muted" Color="#536581"/>
+        <SolidColorBrush x:Key="Muted" Color="#304665"/>
         <LinearGradientBrush x:Key="Blue" StartPoint=".3,0" EndPoint=".6,1">
             <GradientStop Color="#569BFF" Offset="0"/>
             <GradientStop Color="#246AFF" Offset=".52"/>
@@ -17,22 +17,23 @@
             <GradientStop Color="#86F6FCFF" Offset=".80"/>
             <GradientStop Color="#FAFFFFFF" Offset="1"/>
         </LinearGradientBrush>
-        <LinearGradientBrush x:Key="Frost" StartPoint=".21,0" EndPoint=".76,1">
-            <GradientStop Color="#BFFFFFFF" Offset="0"/>
-            <GradientStop Color="#82F6FBFF" Offset=".45"/>
-            <GradientStop Color="#A7F4F9FF" Offset="1"/>
+        <LinearGradientBrush x:Key="ClearGlass" StartPoint=".21,0" EndPoint=".76,1">
+            <GradientStop Color="#80FFFFFF" Offset="0"/>
+            <GradientStop Color="#A2F6FBFF" Offset=".28"/>
+            <GradientStop Color="#97F4F9FF" Offset=".75"/>
+            <GradientStop Color="#74F4F9FF" Offset="1"/>
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="Capsule" StartPoint=".5,0" EndPoint=".5,1">
-            <GradientStop Color="#F4FFFFFF" Offset="0"/>
-            <GradientStop Color="#A2FFFFFF" Offset=".15"/>
-            <GradientStop Color="#75EFF6FF" Offset=".75"/>
-            <GradientStop Color="#BCFFFFFF" Offset="1"/>
+            <GradientStop Color="#D9FFFFFF" Offset="0"/>
+            <GradientStop Color="#8FFFFFFF" Offset=".15"/>
+            <GradientStop Color="#84EFF6FF" Offset=".75"/>
+            <GradientStop Color="#A6FFFFFF" Offset="1"/>
         </LinearGradientBrush>
         <Style x:Key="Pane" TargetType="Border">
             <Setter Property="CornerRadius" Value="22"/>
             <Setter Property="BorderBrush" Value="{StaticResource Rim}"/>
             <Setter Property="BorderThickness" Value="1.2"/>
-            <Setter Property="Background" Value="{StaticResource Frost}"/>
+            <Setter Property="Background" Value="{StaticResource ClearGlass}"/>
         </Style>
         <Style TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
@@ -181,36 +182,36 @@
             </Setter>
         </Style>
     </Grid.Resources>
-    <Border x:Name="Outside" Background="#14091B32"/>
+    <Border x:Name="Outside" Background="#0A091B32"/>
     <Viewbox x:Name="Viewport" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
         <Grid x:Name="Card" Width="1120" Height="630">
-            <Border CornerRadius="32" Background="#91DBE7F1"/>
-            <Border x:Name="Tint" CornerRadius="32" Opacity=".73" RenderOptions.BitmapScalingMode="Linear"/>
+            <Border CornerRadius="32" Background="#47F3F9FF"/>
+            <Border x:Name="Tint" CornerRadius="32" Opacity=".9" RenderOptions.BitmapScalingMode="Linear"/>
             <Border CornerRadius="32">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,.05" EndPoint=".98,.86">
-                        <GradientStop Color="#BCF6FCFF" Offset="0"/>
-                        <GradientStop Color="#7AEAF4FF" Offset=".34"/>
-                        <GradientStop Color="#53D8E7FE" Offset=".68"/>
-                        <GradientStop Color="#87F0F5FF" Offset="1"/>
+                        <GradientStop Color="#98F6FCFF" Offset="0"/>
+                        <GradientStop Color="#24EAF4FF" Offset=".34"/>
+                        <GradientStop Color="#0BD8E7FE" Offset=".68"/>
+                        <GradientStop Color="#35F0F5FF" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
             <Border CornerRadius="32">
                 <Border.Background><RadialGradientBrush Center=".14,1" GradientOrigin=".14,1" RadiusX=".55" RadiusY=".8">
-                    <GradientStop Color="#66D0F3FF" Offset="0"/><GradientStop Color="#00E8FFFF" Offset="1"/>
+                    <GradientStop Color="#17D0F3FF" Offset="0"/><GradientStop Color="#00E8FFFF" Offset="1"/>
                 </RadialGradientBrush></Border.Background>
             </Border>
             <Border BorderThickness="1.6" CornerRadius="32" BorderBrush="{StaticResource Rim}">
                 <Border.Background><LinearGradientBrush StartPoint=".24,0" EndPoint=".58,1">
-                    <GradientStop Color="#76FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset=".16"/>
-                    <GradientStop Color="#00FFFFFF" Offset=".76"/><GradientStop Color="#4BFFFFFF" Offset="1"/>
+                    <GradientStop Color="#48FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset=".16"/>
+                    <GradientStop Color="#00FFFFFF" Offset=".76"/><GradientStop Color="#27FFFFFF" Offset="1"/>
                 </LinearGradientBrush></Border.Background>
             </Border>
             <Border CornerRadius="31" Margin="1" BorderThickness="1.5" IsHitTestVisible="False">
                 <Border.BorderBrush>
                     <LinearGradientBrush StartPoint=".15,0" EndPoint=".9,1">
-                        <GradientStop Color="#BCFFFFFF" Offset="0"/>
+                        <GradientStop Color="#A6FFFFFF" Offset="0"/>
                         <GradientStop Color="#23C8F8FF" Offset=".24"/>
                         <GradientStop Color="#009CADCE" Offset=".58"/>
                         <GradientStop Color="#86DAEDFF" Offset=".86"/>
@@ -229,7 +230,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Grid Margin="3,0,0,17">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border x:Name="LibraryIcon" Width="39" Height="39" CornerRadius="12" Background="{StaticResource Blue}" BorderThickness="1" BorderBrush="#BCFFFFFF">
+                        <Border x:Name="LibraryIcon" Width="39" Height="39" CornerRadius="12" Background="{StaticResource Blue}" BorderThickness="1" BorderBrush="#A6FFFFFF">
                             <Grid Width="25" Height="24">
                                 <Path Stroke="#A9FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,15 L3,5 Q3,2 6,2 L17,2"/>
                                 <Path Stroke="White" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M9,6 H19 Q22,6 22,9 V18 Q22,21 19,21 H9 Q6,21 6,18 V9 Q6,6 9,6 Z M6,17 L11,12 15,16 18,13 22,17"/>
@@ -275,7 +276,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <Path Style="{StaticResource Icon}" Stroke="#67809E" Width="18" Height="18" Data="M13,7.5 A5.5,5.5 0 1 0 2,7.5 A5.5,5.5 0 1 0 13,7.5 M11.5,11.5 L16,16"/>
-                                            <TextBlock Grid.Column="1" x:Name="Hint" Text="搜索壁纸" Foreground="#697E99" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                            <TextBlock Grid.Column="1" x:Name="Hint" Text="搜索壁纸" Foreground="#41546C" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                             <TextBox Grid.Column="1" x:Name="Search" AutomationProperties.Name="搜索本机壁纸" Background="Transparent" BorderThickness="0" Padding="0" VerticalContentAlignment="Center" Foreground="#1B3454"/>
                                             <Button Grid.Column="2" x:Name="Clear" Height="21" Width="21" Padding="0" Background="Transparent" BorderBrush="Transparent" Content="×" ToolTip="清除搜索" Visibility="Collapsed"/>
                                         </Grid>
@@ -322,7 +323,7 @@
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#79FFFFFF"/></Trigger>
                                                         <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="Row" Property="Background" Value="#B3D5E6FF"/>
+                                                            <Setter TargetName="Row" Property="Background" Value="#A0C8DEFF"/>
                                                             <Setter TargetName="Row" Property="BorderBrush" Value="#7F5296FF"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
@@ -433,7 +434,7 @@
                                             <CheckBox x:Name="Rotate" Style="{StaticResource Switch}" DockPanel.Dock="Right" AutomationProperties.Name="每 5 分钟轮换"/>
                                             <Path Style="{StaticResource Icon}" Width="22" Height="20" Data="M2,9 V8 Q2,4 6,4 H17 M14,1 L17,4 14,7 M18,11 V12 Q18,16 14,16 H3 M6,13 L3,16 6,19"/>
                                             <TextBlock Text="5 分钟轮换" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                            <TextBlock x:Name="Countdown" Margin="10,0,0,0" Foreground="#2A60C4" FontSize="13" ToolTip="距下一张" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="Countdown" Margin="10,0,0,0" Foreground="#194BA0" FontSize="13" ToolTip="距下一张" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </Grid>
                                     <Border Grid.Row="1" Background="#22506A87"/>
@@ -453,8 +454,8 @@
                 </Border>
             </Grid>
             <Grid Name="Dialog" Visibility="Collapsed">
-                <Border Name="Shade" Background="#4E071735" CornerRadius="32"/>
-                <Border Name="Sheet" Style="{StaticResource Pane}" Width="420" MaxHeight="470" VerticalAlignment="Center" Background="#F0F2F7FF" Padding="25,21">
+                <Border Name="Shade" Background="#36071735" CornerRadius="32"/>
+                <Border Name="Sheet" Style="{StaticResource Pane}" Width="420" MaxHeight="470" VerticalAlignment="Center" Background="#D6F2F7FF" Padding="25,21">
 
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel>

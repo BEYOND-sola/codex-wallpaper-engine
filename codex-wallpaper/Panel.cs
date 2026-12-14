@@ -11,7 +11,7 @@ internal sealed partial class PanelWindow : Form {
     const string WindowName = "Codex Wallpaper Engine Layer";
     const int IntervalSeconds = 300;
     readonly Library library = new Library();
-    readonly string settingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CodexWallpaper","settings.json");
+    readonly string settingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex","wallpaper-runtime","settings.json");
     GlassPage page;
     bool dotsPresented;
     readonly HashSet<long> seenLaunches=new HashSet<long>();
@@ -416,19 +416,44 @@ internal sealed partial class PanelWindow : Form {
         launchRequest.Dispose(); launchReady.Dispose();
         if(hook!=IntPtr.Zero) Native.UnhookWinEvent(hook); StopLayer(); fadeTimer.Dispose(); base.OnFormClosed(e); Application.ExitThread();
     }
-    [STAThread] public static void Main(string[] args) {
-        if(args.Length==2 && args[0]=="--launch" && File.Exists(args[1])) {
-            var powershell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-            using(Process.Start(new ProcessStartInfo(powershell,"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+args[1]+"\" -LaunchCodex"){
-                UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden})) {}
-            return;
+    // The desktop link stays usable even when the plugin cache is replaced.
+    // Signal the companion before activating the app, including on a cold start.
+    static void LaunchCodex() {
+        bool first;
+        using(var gate=new Mutex(true,@"Local\CodexWallpaperLaunch",out first)) {
+            if(!first) return;
+            using(var request=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CodexWallpaperPrepare"))
+            using(var ready=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CodexWallpaperRendered")) {
+                ready.Reset();
+                request.Set();
+                Mutex running;
+                if(Mutex.TryOpenExisting(@"Local\CodexWallpaperPanel",out running)) running.Dispose();
+                else using(Process.Start(new ProcessStartInfo(Application.ExecutablePath) {
+                    UseShellExecute=false,CreateNoWindow=true
+                })) {}
+                ready.WaitOne(8000);
+            }
+            var host=Native.FindCodexWindow();
+            if(host!=IntPtr.Zero) {
+                if(Native.IsIconic(host)) Native.ShowWindow(host,9);
+                if(Native.SetForegroundWindow(host)) return;
+            }
+            using(Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(
+                Environment.SpecialFolder.Windows),"explorer.exe"),@"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App") {
+                UseShellExecute=false,CreateNoWindow=true
+            })) {}
         }
+    }
+    [STAThread] public static void Main(string[] args) {
+        if(args.Length>0 && args[0]=="--launch") { LaunchCodex(); return; }
         bool first;
         using(var mutex=new Mutex(true,"Local\\CodexWallpaperPanel",out first)) {
             if(!first) return;
             Native.SetProcessDpiAwarenessContext(new IntPtr(-4));
             Application.EnableVisualStyles();
-            using(var panel=new PanelWindow(Native.GetForegroundWindow())) { var hwnd=panel.Handle; Application.Run(); }
+            var host=Native.GetForegroundWindow();
+            if(!Native.IsCodex(host)) host=Native.FindCodexWindow();
+            using(var panel=new PanelWindow(host)) { var hwnd=panel.Handle; Application.Run(); }
         }
     }
 }

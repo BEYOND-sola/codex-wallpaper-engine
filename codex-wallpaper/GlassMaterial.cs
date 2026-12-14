@@ -28,7 +28,9 @@ internal static class GlassMaterial {
     }
 
     internal static BitmapSource Refract(BitmapSource photo,int w,int h,double radius) {
-        var sample=Diffuse(photo,64);
+        // Keep the centre clear so the live wallpaper can show through.
+        // Only the rolled rim needs a detailed refracted image.
+        var sample=Diffuse(photo,256);
         int sw=sample.PixelWidth,sh=sample.PixelHeight;
         var src=new byte[sw*sh*4];
         sample.CopyPixels(src,sw*4,0);
@@ -61,13 +63,14 @@ internal static class GlassMaterial {
                     double power=bend*bend*bend;
                     light=power*((.55+.4*incidence)*power*power-.22);
                 }
+                double reflection=.08+.78*bend*bend;
                 for(int i=0;i<4;i++) {
                     double top=src[a+i]*(1-fx)+src[b+i]*fx;
                     double bottom=src[a+row+i]*(1-fx)+src[b+row+i]*fx;
                     double value=top*(1-fy)+bottom*fy;
                     if(light>0) value+=(255-value)*light;
                     else if(i<3) value*=1+light;
-                    dst[pos+i]=(byte)(value+.5);
+                    dst[pos+i]=(byte)(value*reflection+.5);
                 }
             }
         }
