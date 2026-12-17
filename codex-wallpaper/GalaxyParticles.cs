@@ -81,6 +81,38 @@ internal sealed class GalaxyParticles {
                 Phase=rng.NextDouble()*Math.PI*2,Rate=.65+1.3*rng.NextDouble(),Color=inks[rng.Next(inks.Length)]};
         }
     }
+    // Indexed float4 records shared by all vertex passes. Upload once per
+    // display tier, keeping the exact seeded artwork of the CPU fallback.
+    internal sealed class Packed {
+        internal float[] Values;
+        internal int StarCount,Sky,SkyCount,Cross,CrossCount,Drive,Points,Frames;
+        internal int[] Ink;
+        internal float Hub;
+        int offset;
+        internal void Add(double x,double y,double z=0,double w=0) {
+            Values[offset++]=(float)x; Values[offset++]=(float)y;
+            Values[offset++]=(float)z; Values[offset++]=(float)w;
+        }
+        internal void Color(int rgb,double power) {
+            Add((rgb>>16)/255.0,((rgb>>8)&255)/255.0,(rgb&255)/255.0,power);
+        }
+    }
+    internal Packed Pack() {
+        var p=new Packed {StarCount=stars.Length,Sky=3*stars.Length,SkyCount=sky.Length,
+            CrossCount=cross.Length,Frames=drive.Length,Points=drive[0].Length,Ink=driveInk,Hub=(float)hubRadius};
+        p.Cross=p.Sky+2*sky.Length;
+        p.Drive=p.Cross+cross.Length;
+        p.Values=new float[((p.Drive+p.Frames*p.Points+255)/256)*1024];
+        foreach(var s in stars) {
+            p.Add(s.Edge,s.ArmX,s.ArmY,s.Dust);
+            p.Add(s.Knot.X,s.Knot.Y,s.Seed,s.Power);
+            p.Color(s.Color,0);
+        }
+        foreach(var s in sky) { p.Add(s.X,s.Y,s.Phase,s.Rate); p.Color(s.Color,s.Power); }
+        foreach(var pos in cross) p.Add(pos.X,pos.Y);
+        foreach(var frame in drive) foreach(var pos in frame) p.Add(pos.X,pos.Y);
+        return p;
+    }
     struct Canvas {
         internal readonly int W,H;
         readonly IntPtr bits;

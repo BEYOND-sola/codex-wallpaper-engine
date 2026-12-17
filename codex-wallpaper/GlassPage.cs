@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -36,6 +36,10 @@ internal sealed partial class PanelWindow {
         Vector entryOffset;
         double entryScale;
         bool moving;
+        GlassMotion compositor;
+        readonly DispatcherTimer finish=new DispatcherTimer();
+        readonly System.Diagnostics.Stopwatch playback=new System.Diagnostics.Stopwatch();
+        Drawing.Rectangle origin;
         readonly List<WallpaperRow> rows=new List<WallpaperRow>();
         readonly Dictionary<string,BitmapSource> photos=new Dictionary<string,BitmapSource>();
         readonly Queue<string> recent=new Queue<string>();
@@ -54,6 +58,12 @@ internal sealed partial class PanelWindow {
         long nextStatus;
         bool closing,disposed;
         internal readonly IntPtr WindowHandle;
+        internal void StackAbove(IntPtr anchor) {
+            // Keep the actual input window in position even while DWM cloaks
+            // it. Retiring the animated copy must reveal the page, not Codex.
+            Native.StackAbove(WindowHandle,anchor);
+            if(compositor!=null && compositor.Visible) Native.StackAbove(compositor.Handle,WindowHandle);
+        }
         WallpaperRow Selection { get { return list.SelectedItem as WallpaperRow; } }
         T Part<T>(string name) where T:class { return (T)root.FindName(name); }
         Button ActionButton(string name) { return Part<Button>(name); }
@@ -75,7 +85,7 @@ internal sealed partial class PanelWindow {
             var highlight=Part<Border>("Glint");
             highlight.RenderTransform=glint;
             card.MouseMove+=delegate(object sender,MouseEventArgs e) {
-                if(!SystemParameters.ClientAreaAnimation || closing) return;
+                if(moving || !SystemParameters.ClientAreaAnimation || closing) return;
                 var p=e.GetPosition(card);
                 double range=Math.Max(0,card.ActualWidth-highlight.Width-70);
                 glint.X=range*(p.X/Math.Max(1,card.ActualWidth)-.5);
@@ -158,10 +168,29 @@ internal sealed partial class PanelWindow {
             };
             root.SizeChanged+=delegate { LayoutCard(); };
             WindowHandle=new WindowInteropHelper(this).EnsureHandle();
-            // Keep the translucent panel off the dedicated 3D rendering path.
-            HwndSource.FromHwnd(WindowHandle).CompositionTarget.RenderMode=RenderMode.SoftwareOnly;
+            if(!GalaxyIntro.UseGpu)
+                HwndSource.FromHwnd(WindowHandle).CompositionTarget.RenderMode=RenderMode.SoftwareOnly;
+            else if((RenderCapability.Tier>>16)>0) {
+                try { compositor=new GlassMotion(WindowHandle); }
+                catch(Exception ex) { DisableCompositor(ex); }
+            }
+            finish.Tick+=delegate { CompleteMotion(); };
             System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(this);
             RefreshLibrary();
+        }
+        internal void Prepare() {
+            // Create templates, virtualized rows and previews without showing
+            // a window, taking focus, or starting GIF playback.
+            AlignToHost();
+            var bounds=panel.lastBounds;
+            if(compositor!=null) compositor.Align(bounds);
+            var dpi=HwndSource.FromHwnd(WindowHandle).CompositionTarget.TransformFromDevice;
+            var size=new Size(bounds.Width*dpi.M11,bounds.Height*dpi.M22);
+            UpdateState();
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            LayoutCard();
+            root.UpdateLayout();
         }
         static Visibility VisibleWhen(bool value) { return value?Visibility.Visible:Visibility.Collapsed; }
         void Switch(string name,bool initial,Action<bool> change) {
@@ -171,7 +200,14 @@ internal sealed partial class PanelWindow {
             control.Unchecked+=delegate { change(false); };
         }
         internal void Release() {
-            disposed=true; EndMotion(); StopAnimation(); thumbnails.Clear(); Close();
+            disposed=true; EndMotion(); StopAnimation(); thumbnails.Clear();
+            if(compositor!=null) compositor.Dispose();
+            Close();
+        }
+        void DisableCompositor(Exception ex) {
+            System.Diagnostics.Trace.WriteLine(ex);
+            if(compositor!=null) compositor.Dispose();
+            compositor=null;
         }
         void OpenSheet(bool playlist) {
             Part<TextBlock>("Resolution").Text=DisplayProfile.Read(panel.host).Recommendation;
@@ -195,7 +231,10 @@ internal sealed partial class PanelWindow {
             if(Native.NeedsPlacement(WindowHandle,bounds))
                 Native.SetWindowPos(WindowHandle,IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,0x14);
             LayoutCard();
-            if(moving && IsVisible) LocateEntry(panel.EntryOnScreen());
+            if(moving && IsVisible) {
+                if(compositor!=null) compositor.Align(bounds);
+                LocateEntry(panel.EntryOnScreen());
+            }
         }
         void LayoutCard() {
             if(root.ActualWidth<=0 || root.ActualHeight<=0) return;
@@ -234,26 +273,31 @@ internal sealed partial class PanelWindow {
         internal void Open(Drawing.Rectangle entry) {
             closing=false;
             moving=true;
-            root.Opacity=0;
+            Progress=0;
+            if(compositor!=null && SystemParameters.ClientAreaAnimation) {
+                try { compositor.Cloak(); }
+                catch(Exception ex) { DisableCompositor(ex); }
+            }
+            if(compositor==null) root.Opacity=0;
             AlignToHost();
             CloseSheet(); search.Clear(); SelectCurrent();
             UpdateState();
             Show(); AlignToHost(); root.UpdateLayout();
             LocateEntry(entry);
-            SetPose(0);
             root.Opacity=1;
             Activate();
             Animate(true);
             search.Focus();
         }
         void LocateEntry(Drawing.Rectangle entry) {
+            origin=entry;
             // The WinForms dots use physical screen pixels. Convert both their
             // centre and the width of the ink to the glass window's local DIPs.
             var centre=root.PointFromScreen(new Point(entry.Left+entry.Width*.5,entry.Top+entry.Height*.5));
             entryOffset=centre-new Point(root.ActualWidth*.5,root.ActualHeight*.5);
             var device=HwndSource.FromHwnd(WindowHandle).CompositionTarget;
             entryScale=Math.Min(1,DotSurface.InkWidth*device.TransformFromDevice.M11/Math.Max(1,viewport.Width));
-            SetPose(Progress);
+            if(compositor==null) SetPose(Progress);
         }
         void SetPose(double progress) {
             // Viewport's render origin is its centre. Interpolate the centre
@@ -269,17 +313,21 @@ internal sealed partial class PanelWindow {
             CompositionTarget.Rendering-=RenderMotion;
             motionFrom=Progress;
             double distance=open?1-motionFrom:motionFrom;
-            if(!SystemParameters.ClientAreaAnimation || distance<.001) {
+            if(!SystemParameters.ClientAreaAnimation || entryScale>=1 || distance<.001) {
                 CompleteMotion();
                 return;
             }
-            // Scale the cached card, not the full window. Reuse it if Esc
-            // reverses the opening while it is still in flight.
-            if(viewport.CacheMode==null) {
-                double dpi=HwndSource.FromHwnd(WindowHandle).CompositionTarget.TransformToDevice.M11;
-                viewport.CacheMode=new BitmapCache(Math.Min(1,1440/Math.Max(1,viewport.ActualWidth*dpi)));
-            }
             duration=(open?460:400)*Math.Sqrt(distance);
+            if(compositor!=null) {
+                try {
+                    compositor.Play(panel.lastBounds,origin,entryScale,entryScale+(1-entryScale)*motionFrom,
+                        open?1:entryScale,duration/1000);
+                    playback.Restart();
+                    finish.Interval=TimeSpan.FromMilliseconds(duration+12);
+                    finish.Start();
+                    return;
+                } catch(Exception ex) { DisableCompositor(ex); SetPose(motionFrom); }
+            }
             elapsed=0;
             lastFrame=null;
             CompositionTarget.Rendering+=RenderMotion;
@@ -299,17 +347,28 @@ internal sealed partial class PanelWindow {
         }
         void CompleteMotion() {
             if(closing) { Collapse(); return; }
+            // Activation and a wallpaper change can both reorder the windows
+            // between timer ticks. Repair the stack before the handoff.
+            if(compositor!=null && compositor.Visible) panel.StackPlayback();
             EndMotion();
             SyncAnimation();
         }
         void EndMotion() {
+            finish.Stop();
+            playback.Reset();
+            if(compositor!=null) compositor.Restore();
             CompositionTarget.Rendering-=RenderMotion;
             moving=false;
             SetPose(1);
-            viewport.CacheMode=null;
+            if(!disposed) ScheduleThumbnails();
         }
         internal void Dismiss() {
             if(closing || !IsVisible) return;
+            if(playback.IsRunning) {
+                finish.Stop();
+                double t=Math.Min(1,playback.Elapsed.TotalMilliseconds/duration);
+                Progress=motionFrom+(1-motionFrom)*GalaxyScene.Ease(t);
+            }
             closing=true;
             if(animation!=null) animation.Paused=true;
             LocateEntry(panel.EntryOnScreen());
@@ -322,8 +381,7 @@ internal sealed partial class PanelWindow {
             EndMotion();
             panel.expanded=false;
             panel.nextProbe=0;
-            if(restore && Native.IsDisplayed(panel.host)) Native.SetForegroundWindow(panel.host);
-            panel.LayoutPanel();
+            panel.RestoreEntry(restore);
         }
         internal void RefreshLibrary() {
             StopAnimation();
@@ -361,6 +419,7 @@ internal sealed partial class PanelWindow {
             if(list.SelectedItem!=null) list.ScrollIntoView(list.SelectedItem);
         }
         internal void Tick() {
+            if(moving) return;
             if(panel.clock.ElapsedMilliseconds>=nextStatus || panel.error!=Part<TextBlock>("ErrorText").Text)
                 UpdateState();
         }
@@ -542,6 +601,7 @@ internal sealed partial class PanelWindow {
         }
         void PumpThumbnails() {
             pumpScheduled=false;
+            if(moving || disposed) return;
             while(workers<2 && thumbnails.Count>0) {
                 var row=thumbnails.Dequeue();
                 if(list.ItemContainerGenerator.ContainerFromItem(row)==null) {

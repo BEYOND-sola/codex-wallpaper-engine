@@ -8,7 +8,13 @@ using System.Windows.Media.Imaging;
 internal sealed class GalaxyIntro : System.Windows.Forms.Form {
     IntPtr host;
     readonly System.Drawing.Rectangle initialBounds;
-    internal static void WarmUp() { GalaxyParticles.ForTier(DisplayProfile.Read(IntPtr.Zero).Tier); }
+    internal static bool UseGpu { get { return Environment.GetEnvironmentVariable("CODEX_WALLPAPER_SOFTWARE")!="1"; } }
+    internal static void WarmUp() {
+        if(UseGpu) System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+            try { GpuIntro.PrepareShaders(); } catch(Exception ex) { Trace.WriteLine(ex); }
+        });
+        GalaxyParticles.ForTier(DisplayProfile.Read(IntPtr.Zero).Tier);
+    }
     readonly GalaxyScene scene;
     readonly bool preview;
     readonly Window backing;
@@ -23,15 +29,20 @@ internal sealed class GalaxyIntro : System.Windows.Forms.Form {
     internal IntPtr Host { get { return host; } }
     readonly System.Windows.Forms.Timer frameTimer = new System.Windows.Forms.Timer { Interval=15 };
     IntroSurface surface;
+    GpuIntro gpu;
+    System.Drawing.Rectangle displayBounds;
+    System.Threading.RegisteredWaitHandle frameWait;
+    int queued;
+    volatile bool software=!UseGpu;
     internal event EventHandler ContentRendered;
     bool presented;
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override System.Windows.Forms.CreateParams CreateParams {
-        get { var p=base.CreateParams; p.ExStyle |= 0x80000 | 0x20 | 0x8000000 | 0x80; return p; }
+        get { var p=base.CreateParams; p.ExStyle |= (software?0x80000:0x200000) | 0x20 | 0x8000000 | 0x80; return p; }
     }
     protected override void OnPaintBackground(System.Windows.Forms.PaintEventArgs e) { }
     protected override void OnPaint(System.Windows.Forms.PaintEventArgs e) { }
-    bool closed;
+    volatile bool closed;
     internal IntPtr WindowHandle {get; private set;}
 
     internal GalaxyIntro(IntPtr target,bool demonstration,Func<bool> playbackVisible,System.Drawing.Rectangle initialBounds=default(System.Drawing.Rectangle),string poster=null,double strength=0,bool expectWallpaper=false) {
@@ -50,9 +61,37 @@ internal sealed class GalaxyIntro : System.Windows.Forms.Form {
             Background=GalaxyScene.Sky, ShowActivated=false, ShowInTaskbar=false, Focusable=false};
         var underlay=new WindowInteropHelper(backing);if(host!=IntPtr.Zero) underlay.Owner=host;
         BackingHandle=underlay.EnsureHandle(); Native.Blend(BackingHandle,100);
-        Align(); FormClosed+=delegate { closed=true; frameTimer.Dispose(); if(surface!=null) surface.Dispose(); backing.Close(); };
+        Align(); FormClosed+=delegate {
+            closed=true;
+            StopPacing();
+            frameTimer.Dispose();
+            if(gpu!=null) gpu.Dispose();
+            if(surface!=null) surface.Dispose();
+            backing.Close();
+        };
         if(host==IntPtr.Zero) { backing.Topmost=true; TopMost=true; }
-        backing.Show(); Show(); Align(); elapsed.Restart(); frameTimer.Tick+=Frame; frameTimer.Start();
+        backing.Show(); Show(); Align(); elapsed.Restart();
+        frameTimer.Tick+=Frame;
+        if(software) frameTimer.Start();
+        else BeginInvoke((Action)NextFrame);
+    }
+    void StopPacing() {
+        if(frameWait!=null) frameWait.Unregister(null);
+        frameWait=null;
+    }
+    void NextFrame() {
+        System.Threading.Interlocked.Exchange(ref queued,0);
+        if(!closed && !software) Frame(null,EventArgs.Empty);
+    }
+    void Pace() {
+        // Wait away from the UI thread. At most one render can be queued,
+        // even if activation or a live resize temporarily blocks the dispatcher.
+        var ui=backing.Dispatcher;
+        Action render=NextFrame;
+        frameWait=System.Threading.ThreadPool.RegisterWaitForSingleObject(gpu.Available,delegate {
+            if(closed || software || System.Threading.Interlocked.Exchange(ref queued,1)!=0) return;
+            ui.BeginInvoke(render);
+        },null,200,false);
     }
     internal void Attach(IntPtr target) {
         host=target;
@@ -98,14 +137,33 @@ internal sealed class GalaxyIntro : System.Windows.Forms.Form {
 
         var bounds=Native.ClientBounds(WindowHandle);
         if(bounds.Width<=0 || bounds.Height<=0) return;
-        if(surface==null || surface.Size!=bounds.Size) {
+        if(!software) {
+            try {
+                if(gpu==null) {
+                    gpu=new GpuIntro(WindowHandle,bounds.Width,bounds.Height,DisplayProfile.Read(WindowHandle).Tier);
+                    Pace();
+                } else if(bounds!=displayBounds) gpu.SelectTier(DisplayProfile.Read(WindowHandle).Tier);
+                displayBounds=bounds;
+                gpu.Render(bounds.Width,bounds.Height,scene,1-fade);
+            } catch(Exception ex) {
+                Trace.WriteLine(ex);
+                StopPacing();
+                if(gpu!=null) gpu.Dispose();
+                gpu=null; software=true;
+                Native.UseLayeredWindow(WindowHandle);
+                frameTimer.Start();
+            }
+        }
+        if(software && (surface==null || surface.Size!=bounds.Size)) {
             var replacement=new IntroSurface(bounds.Size);
             if(surface!=null) surface.Dispose();
             surface=replacement;
         }
-        var target=HwndSource.FromHwnd(BackingHandle).CompositionTarget;
         try {
-            surface.Present(WindowHandle,bounds.Location,scene,target.TransformToDevice.M11,1-fade);
+            if(software) {
+                var target=HwndSource.FromHwnd(BackingHandle).CompositionTarget;
+                surface.Present(WindowHandle,bounds.Location,scene,target.TransformToDevice.M11,1-fade);
+            }
         } catch (System.ComponentModel.Win32Exception) {
             // The desktop or window can disappear during a display-mode change.
             Close();
@@ -123,6 +181,8 @@ internal sealed class GalaxyIntro : System.Windows.Forms.Form {
 internal sealed class GalaxyScene : System.Windows.Threading.DispatcherObject {
     internal double Time,WallpaperReveal,LiveMix;
     ImageBrush posterBrush;
+    internal BitmapSource Poster { get { return posterBrush==null?null:posterBrush.ImageSource as BitmapSource; } }
+    internal double PosterStrength { get { return posterBrush==null?0:posterBrush.Opacity; } }
     internal void LoadPoster(string path,double strength) {
         System.Threading.ThreadPool.QueueUserWorkItem(delegate {
             try {

@@ -7,6 +7,7 @@ New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | Sort-Object Name
 $assets = Join-Path $PSScriptRoot 'assets'
 $page = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'Glass.xaml')
+$shader = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'Galaxy.hlsl')
 $icons = @(Get-ChildItem -LiteralPath (Join-Path $assets 'intro') -Recurse -File | Sort-Object FullName)
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '.codex-plugin\plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
 # Serialize setup so two starts cannot race an executable or shortcut replacement.
@@ -16,7 +17,7 @@ if (!$locked) { $setup.Dispose(); throw '壁纸插件正在更新，请稍后再
 try {
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
-    $manifest = foreach ($file in (@($sources) + $icons + $page + (Get-Item -LiteralPath $PSCommandPath))) {
+    $manifest = foreach ($file in (@($sources) + $icons + $page + $shader + (Get-Item -LiteralPath $PSCommandPath))) {
         $stream = $file.OpenRead()
         try { $file.FullName.Substring($PSScriptRoot.Length) + '=' + [BitConverter]::ToString($sha.ComputeHash($stream)) }
         finally { $stream.Dispose() }
@@ -33,7 +34,7 @@ if ($update) {
     try {
         $resources = @($icons | ForEach-Object { $name = $_.FullName.Substring($assets.Length+1).Replace('\','.')
             "/resource:$($_.FullName),$name" })
-        & $compiler @resources "/resource:$($page.FullName),Glass.xaml" /r:WindowsFormsIntegration.dll /nologo /target:winexe /unsafe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
+        & $compiler @resources "/resource:$($shader.FullName),Galaxy.hlsl" "/resource:$($page.FullName),Glass.xaml" /r:WindowsFormsIntegration.dll /nologo /target:winexe /unsafe /optimize+ /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Xml.Linq.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll "/out:$tempExe" $sources.FullName
         if ($LASTEXITCODE) { throw "Compilation failed ($LASTEXITCODE)" }
         # Close only the earlier companion, after a successful build.
         if (!('WallpaperSetupWindow' -as [type])) {

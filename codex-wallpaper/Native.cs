@@ -16,6 +16,9 @@ internal static class Native {
     [DllImport("user32", CharSet=CharSet.Unicode)] internal static extern IntPtr FindWindow(string cls,string name);
     [DllImport("user32")] static extern int GetWindowLong(IntPtr h,int index);
     [DllImport("user32")] static extern int SetWindowLong(IntPtr h,int index,int value);
+    internal static void UseLayeredWindow(IntPtr window) {
+        SetWindowLong(window,-20,(GetWindowLong(window,-20)&~0x200000)|0x80000);
+    }
     [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h,int key,byte alpha,int flags);
     [DllImport("user32")] internal static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,int flags);
     [DllImport("user32")] internal static extern bool ShowWindow(IntPtr h,int mode);

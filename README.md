@@ -2,7 +2,17 @@
 
 在 Windows 版 Codex 中播放 Steam Wallpaper Engine 动态壁纸。点击内容区右下角的三个点，可以预览本机壁纸、手动切换，或将勾选的作品设为五分钟轮换列表。
 
-[下载 v2.0.1 安装包](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/download/v2.0.1/Codex-Wallpaper-Engine-2.0.1.zip) · [发布说明](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/tag/v2.0.1)
+[下载 v2.1.1 安装包](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/download/v2.1.1/Codex-Wallpaper-Engine-2.1.1.zip) · [发布说明](https://github.com/BEYOND-sola/codex-wallpaper-engine/releases/tag/v2.1.1)
+
+## 2.1.1 面板显示修复
+
+修复壁纸库放大到最终尺寸时偶尔闪烁的问题。插件在缩放期间把面板和动画层都放在壁纸上方，在动画结束前再次检查窗口顺序。收起面板后，Codex 重新获得焦点时会同步恢复三个点的层级，方便立即重开。
+
+## 2.1.0 硬件加速
+
+- 启动动画使用 Direct3D 11 绘制粒子、拖尾、银河和标志。显卡准备好下一帧时，插件才请求绘制，避免动画帧在界面线程上堆积。
+- 壁纸库在启动动画结束、窗口稳定后预先创建布局和缩略图。展开和收起由 Windows DirectComposition 缩放同一张窗口画面，按 Esc 可中途收回。GIF 在面板展开后开始播放。
+- 使用 Windows 自带的图形接口，无需安装 CUDA。硬件加速不可用时，启动动画回退到 CPU 绘制，面板使用 WPF 缩放。如需排查驱动兼容问题，退出壁纸插件，在 PowerShell 中设置 `$env:CODEX_WALLPAPER_SOFTWARE='1'` 后从同一终端运行 `./codex-wallpaper/Start.ps1`。关闭该终端后设置即失效。
 
 ## 2.0.1 更新
 

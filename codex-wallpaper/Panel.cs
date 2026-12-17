@@ -13,6 +13,7 @@ internal sealed partial class PanelWindow : Form {
     readonly Library library = new Library();
     readonly string settingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex","wallpaper-runtime","settings.json");
     GlassPage page;
+    bool preparedPage;
     bool dotsPresented;
     readonly HashSet<long> seenLaunches=new HashSet<long>();
     GalaxyIntro intro;
@@ -28,7 +29,9 @@ internal sealed partial class PanelWindow : Form {
     Native.WinEvent onMove;
     bool probing, updatingGeometry;
     long nextProbe;
-    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 160 };
+    const int NormalInterval=160;
+    long settleUntil;
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = NormalInterval };
     readonly Stopwatch clock = Stopwatch.StartNew();
     Dictionary<string,List<string>> playlists = new Dictionary<string,List<string>>();
     Settings settings = new Settings();
@@ -52,6 +55,8 @@ internal sealed partial class PanelWindow : Form {
         TopMost = false; StartPosition = FormStartPosition.Manual;
         Cursor=Cursors.Hand;
         AccessibleName="壁纸菜单";
+        // A second click after a fast reversal should also open the page.
+        SetStyle(ControlStyles.StandardDoubleClick,false);
         Click+=delegate { OpenPage(); };
         onMove=delegate(IntPtr h,uint ev,IntPtr window,int obj,int child,uint thread,uint ts) {
             if(window==host && obj==0 && child==0 && (Visible || expanded) && !updatingGeometry) SyncGeometry();
@@ -71,8 +76,29 @@ internal sealed partial class PanelWindow : Form {
         if(settings.StartupAnimation && SystemInformation.IsMenuAnimationEnabled) GalaxyIntro.WarmUp();
         if(host!=IntPtr.Zero) CheckLaunch();
         LoadLibrary(fresh); LayoutPanel();
-        timer.Tick += delegate { try { UpdateLayer(); } catch(Exception ex) { error=ex.Message; } };
+        timer.Tick += delegate {
+            try {
+                if(timer.Interval!=NormalInterval) {
+                    if(!expanded && intro==null && clock.ElapsedMilliseconds<settleUntil && Native.IsDisplayed(host)) {
+                        StackPlayback();
+                        return;
+                    }
+                    timer.Interval=NormalInterval;
+                }
+                UpdateLayer();
+            } catch(Exception ex) { error=ex.Message; }
+        };
         timer.Start();
+    }
+    void RestoreEntry(bool restoreFocus) {
+        if(!Native.IsDisplayed(host)) return;
+        if(restoreFocus) Native.SetForegroundWindow(host);
+        LayoutPanel();
+        StackPlayback();
+        // Codex can raise itself again a few frames after activation. During
+        // this short interval recheck only the stack, without polling UIA.
+        settleUntil=clock.ElapsedMilliseconds+100;
+        timer.Interval=16;
     }
     void OpenPage() {
         if(expanded || !Native.IsDisplayed(host)) return;
@@ -223,7 +249,8 @@ internal sealed partial class PanelWindow : Form {
             Native.StackAbove(incoming,anchor); anchor=incoming;
         }
         if(intro!=null) Native.StackAbove(intro.WindowHandle,anchor);
-        else Native.StackAbove(expanded?page.WindowHandle:Handle,anchor);
+        else if(expanded) page.StackAbove(anchor);
+        else Native.StackAbove(Handle,anchor);
     }
     void AdvanceFade() {
         if(pendingName==null) return;
@@ -408,6 +435,12 @@ internal sealed partial class PanelWindow : Form {
         }
         StackPlayback();
         if(expanded) page.Tick();
+        else if(page==null && !preparedPage && intro==null && pendingName==null &&
+                clock.ElapsedMilliseconds>=2000 && saveBoundsAt==0) {
+            preparedPage=true;
+            page=new GlassPage(this);
+            page.Prepare();
+        }
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
         if(intro!=null) intro.Close();
